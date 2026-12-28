@@ -5,26 +5,12 @@
     <Button android:id="@+id/btnToggleMono" android:layout_width="wrap_content" android:layout_height="36dp" android:text="@string/btn_mono_toggle" android:textColor="@color/white_pure" android:backgroundTint="@color/card_surface" android:textSize="11sp"/>
     <Button android:id="@+id/btnExitUltra" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="8dp" android:text="@string/btn_exit_mode" android:textColor="@color/amoled_black" android:backgroundTint="@color/green_glow" android:textSize="11sp"/>
   </LinearLayout>
-  <TextView android:id="@+id/tvClock" android:layout_width="wrap_content"
-      android:layout_height="wrap_content" android:layout_marginTop="16dp"
-      android:text="12:00" android:textColor="@color/white_pure"
-      android:textSize="54sp" android:textStyle="bold" />
-  <TextView android:id="@+id/tvBatteryEstimate" android:layout_width="match_parent"
-      android:layout_height="wrap_content" android:layout_marginTop="4dp"
-      android:text="Calculando autonomia..." android:textColor="@color/white_soft"
-      android:textSize="15sp" />
-  <LinearLayout android:id="@+id/bannerAudit" android:layout_width="match_parent"
-      android:layout_height="wrap_content" android:layout_marginTop="8dp"
-      android:background="@color/crash_card" android:orientation="horizontal"
-      android:padding="8dp" android:visibility="gone" android:gravity="center_vertical">
-    <TextView android:id="@+id/tvAuditMsg" android:layout_width="0dp"
-        android:layout_height="wrap_content" android:layout_weight="1"
-        android:textColor="@color/white_pure" android:textSize="11sp" />
-    <Button android:id="@+id/btnCopyAudit" android:layout_width="wrap_content"
-        android:layout_height="34dp" android:text="@string/btn_copy_error"
-        android:textSize="10sp" android:backgroundTint="@color/crash_accent" />
+  <TextView android:id="@+id/tvClock" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:text="12:00" android:textColor="@color/white_pure" android:textSize="60sp" android:textStyle="bold" />
+  <TextView android:id="@+id/tvBatteryEstimate" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Calculando autonomia..." android:textColor="@color/white_soft" android:textSize="15sp" />
+  <LinearLayout android:id="@+id/bannerAudit" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:background="@color/crash_card" android:orientation="horizontal" android:padding="8dp" android:visibility="gone" android:gravity="center_vertical">
+    <TextView android:id="@+id/tvAuditMsg" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textColor="@color/white_pure" android:textSize="11sp" />
+    <Button android:id="@+id/btnCopyAudit" android:layout_width="wrap_content" android:layout_height="34dp" android:text="@string/btn_copy_error" android:textSize="10sp" android:backgroundTint="@color/crash_accent" />
   </LinearLayout>
-  <GridLayout android:id="@+id/gridApps" android:layout_width="match_parent"
-      android:layout_height="0dp" android:layout_weight="1"
-      android:layout_marginTop="16dp" android:columnCount="2" android:rowCount="5" />
+  <View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+  <GridLayout android:id="@+id/gridApps" android:layout_width="match_parent" android:layout_height="190dp" android:columnCount="5" android:rowCount="2" />
 </LinearLayout>

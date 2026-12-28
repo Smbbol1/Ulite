@@ -68,12 +68,12 @@ class MainActivity : AppCompatActivity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setBackgroundColor(Color.parseColor("#0D0D0D"))
-                setPadding(8, 12, 8, 12)
+                setPadding(4, 6, 4, 6)
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0; height = 0
-                    columnSpec = GridLayout.spec(idx % 2, 1f)
-                    rowSpec = GridLayout.spec(idx / 2, 1f)
-                    setMargins(8, 8, 8, 8)
+                    columnSpec = GridLayout.spec(idx % 5, 1f)
+                    rowSpec = GridLayout.spec(idx / 5, 1f)
+                    setMargins(4, 4, 4, 4)
                 }
             }
             populateCard(card, idx, pkg)
@@ -91,9 +91,9 @@ class MainActivity : AppCompatActivity() {
             try {
                 val info = packageManager.getApplicationInfo(pkg, 0)
                 val iv = ImageView(this).apply { setImageDrawable(packageManager.getApplicationIcon(info)) }
-                card.addView(iv, LinearLayout.LayoutParams(96, 96))
+                card.addView(iv, LinearLayout.LayoutParams(72, 72))
                 label.text = packageManager.getApplicationLabel(info)
-                label.textSize = 12f
+                label.textSize = 10f; label.maxLines = 1
                 card.addView(label)
                 card.setOnClickListener { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } }
                 card.setOnLongClickListener {

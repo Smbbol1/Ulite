@@ -1,9 +1,7 @@
 package com.example.app
 
-import android.content.ContentResolver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
+import android.bluetooth.BluetoothManager
+import android.content.*
 import android.os.BatteryManager
 import android.provider.Settings
 import kotlin.math.abs
@@ -15,23 +13,23 @@ object PowerEngine {
         val lv = st?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: 50
         val uAh = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
         val uA = abs(bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE))
-        val hrs = if (uAh > 0 && uA > 1000) ((uAh.toDouble() / uA) * 1.45).toInt() else (lv * 0.45).toInt()
-        val d = hrs / 24
-        val h = hrs % 24
-        return "Bateria: $lv%  |  Est. ${d}d ${h}h restantes"
+        val hrs = if (uAh > 0 && uA > 1000) ((uAh.toDouble() / uA) * 1.55).toInt() else (lv * 0.48).toInt()
+        return "Bateria: $lv%  |  Est. ${hrs / 24}d ${hrs % 24}h restantes"
     }
+
     fun toggleMono(ctx: Context, enable: Boolean): String? = try {
-        val cr = ctx.contentResolver
-        Settings.Secure.putInt(cr, "accessibility_display_daltonizer_enabled", if (enable) 1 else 0)
-        if (enable) Settings.Secure.putInt(cr, "accessibility_display_daltonizer", 0)
+        Settings.Secure.putInt(ctx.contentResolver, "accessibility_display_daltonizer_enabled", if (enable) 1 else 0)
+        if (enable) Settings.Secure.putInt(ctx.contentResolver, "accessibility_display_daltonizer", 0)
         null
     } catch (e: Exception) { "Sin permiso WRITE_SECURE_SETTINGS: ${e.message}" }
 
     fun applyUltraMode(ctx: Context, allowedPkgs: Set<String>): String? {
         val errs = mutableListOf<String>()
         val cr = ctx.contentResolver
+        val prefs = ctx.getSharedPreferences("ulite_prefs", Context.MODE_PRIVATE)
         try {
             Settings.Global.putInt(cr, "low_power", 1)
+            Settings.Global.putInt(cr, "restrict_background_data", 1)
             Settings.Global.putString(cr, "device_idle_constants", "inactive_to=5000,sensing_to=0,locating_to=0,motion_inactive_to=0")
             Settings.Global.putFloat(cr, "window_animation_scale", 0f)
             Settings.Global.putFloat(cr, "transition_animation_scale", 0f)
@@ -39,16 +37,23 @@ object PowerEngine {
             Settings.System.putFloat(cr, "peak_refresh_rate", 60f)
             Settings.System.putInt(cr, Settings.System.SCREEN_OFF_TIMEOUT, 15000)
             ContentResolver.setMasterSyncAutomatically(false)
+            val prevLoc = Settings.Secure.getInt(cr, Settings.Secure.LOCATION_MODE, 0)
+            if (prevLoc != 0) { prefs.edit().putInt("prev_loc", prevLoc).apply(); Settings.Secure.putInt(cr, Settings.Secure.LOCATION_MODE, 0) }
+            val bt = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+            if (bt != null && bt.isEnabled) { prefs.edit().putBoolean("prev_bt", true).apply(); @Suppress("DEPRECATION") bt.disable() }
         } catch (e: Exception) { errs.add("Ajustes: ${e.message}") }
         suspendOthers(ctx, allowedPkgs, true)?.let { errs.add(it) }
         return if (errs.isEmpty()) null else errs.joinToString(" | ")
     }
+
     fun restoreNormalMode(ctx: Context): String? {
         val errs = mutableListOf<String>()
         val cr = ctx.contentResolver
+        val prefs = ctx.getSharedPreferences("ulite_prefs", Context.MODE_PRIVATE)
         try {
             toggleMono(ctx, false)
             Settings.Global.putInt(cr, "low_power", 0)
+            Settings.Global.putInt(cr, "restrict_background_data", 0)
             Settings.Global.putString(cr, "device_idle_constants", null)
             Settings.Global.putFloat(cr, "window_animation_scale", 1f)
             Settings.Global.putFloat(cr, "transition_animation_scale", 1f)
@@ -56,6 +61,13 @@ object PowerEngine {
             Settings.System.putFloat(cr, "peak_refresh_rate", 120f)
             Settings.System.putInt(cr, Settings.System.SCREEN_OFF_TIMEOUT, 60000)
             ContentResolver.setMasterSyncAutomatically(true)
+            val prevLoc = prefs.getInt("prev_loc", 0)
+            if (prevLoc != 0) { Settings.Secure.putInt(cr, Settings.Secure.LOCATION_MODE, prevLoc); prefs.edit().remove("prev_loc").apply() }
+            if (prefs.getBoolean("prev_bt", false)) {
+                val bt = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+                @Suppress("DEPRECATION") bt?.enable()
+                prefs.edit().remove("prev_bt").apply()
+            }
         } catch (e: Exception) { errs.add("Restaurar: ${e.message}") }
         suspendOthers(ctx, emptySet(), false)?.let { errs.add(it) }
         return if (errs.isEmpty()) null else errs.joinToString(" | ")
