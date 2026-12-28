@@ -1,4 +1,4 @@
-name: Build Lintecam Android APK (ARMv8)
+name: Build Ulite Android APK (ARMv8)
 
 on:
   workflow_dispatch:
@@ -39,9 +39,9 @@ jobs:
           KEY_PASSWORD: ${{ secrets.APP_KEY_PASSWORD }}
         run: ./gradlew assembleDebug
 
-      - name: Upload Lintecam APK Artifact
+      - name: Upload Ulite APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Lintecam-v1.0-arm64-debug-apk
+          name: Ulite-v1.0-arm64-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error

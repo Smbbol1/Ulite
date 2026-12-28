@@ -1,6 +1,30 @@
-<?xml version='1.0' encoding='utf-8'?>
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/rootGreenContainer" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/bg_green_glow" android:padding="24dp">
-    <TextView android:id="@+id/tvGlowBadge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_alignParentTop="true" android:layout_centerHorizontal="true" android:layout_marginTop="16dp" android:background="@drawable/bg_badge_pill" android:paddingLeft="16dp" android:paddingRight="16dp" android:paddingTop="8dp" android:paddingBottom="8dp" android:text="@string/status_glow_active" android:textColor="@color/white_pure" android:textSize="12sp" android:textStyle="bold" />
-    <TextView android:id="@+id/tvHolaCenter" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_centerInParent="true" android:text="@string/greeting_text" android:textColor="@color/white_pure" android:textSize="68sp" android:textStyle="bold" android:shadowColor="#80FFFFFF" android:shadowDx="0" android:shadowDy="0" android:shadowRadius="24" />
-    <com.google.android.material.button.MaterialButton android:id="@+id/btnToggleGlow" android:layout_width="wrap_content" android:layout_height="52dp" android:layout_alignParentBottom="true" android:layout_centerHorizontal="true" android:layout_marginBottom="20dp" android:text="@string/btn_toggle_glow" android:textColor="@color/green_deep" android:textAllCaps="false" android:backgroundTint="@color/white_pure" />
-</RelativeLayout>
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@color/amoled_black" android:padding="16dp">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+    <TextView android:id="@+id/tvModeBadge" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/mode_title" android:textColor="@color/green_glow" android:textSize="12sp" android:textStyle="bold"/>
+    <Button android:id="@+id/btnToggleMono" android:layout_width="wrap_content" android:layout_height="36dp" android:text="@string/btn_mono_toggle" android:textColor="@color/white_pure" android:backgroundTint="@color/card_surface" android:textSize="11sp"/>
+    <Button android:id="@+id/btnExitUltra" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="8dp" android:text="@string/btn_exit_mode" android:textColor="@color/amoled_black" android:backgroundTint="@color/green_glow" android:textSize="11sp"/>
+  </LinearLayout>
+  <TextView android:id="@+id/tvClock" android:layout_width="wrap_content"
+      android:layout_height="wrap_content" android:layout_marginTop="16dp"
+      android:text="12:00" android:textColor="@color/white_pure"
+      android:textSize="54sp" android:textStyle="bold" />
+  <TextView android:id="@+id/tvBatteryEstimate" android:layout_width="match_parent"
+      android:layout_height="wrap_content" android:layout_marginTop="4dp"
+      android:text="Calculando autonomia..." android:textColor="@color/white_soft"
+      android:textSize="15sp" />
+  <LinearLayout android:id="@+id/bannerAudit" android:layout_width="match_parent"
+      android:layout_height="wrap_content" android:layout_marginTop="8dp"
+      android:background="@color/crash_card" android:orientation="horizontal"
+      android:padding="8dp" android:visibility="gone" android:gravity="center_vertical">
+    <TextView android:id="@+id/tvAuditMsg" android:layout_width="0dp"
+        android:layout_height="wrap_content" android:layout_weight="1"
+        android:textColor="@color/white_pure" android:textSize="11sp" />
+    <Button android:id="@+id/btnCopyAudit" android:layout_width="wrap_content"
+        android:layout_height="34dp" android:text="@string/btn_copy_error"
+        android:textSize="10sp" android:backgroundTint="@color/crash_accent" />
+  </LinearLayout>
+  <GridLayout android:id="@+id/gridApps" android:layout_width="match_parent"
+      android:layout_height="0dp" android:layout_weight="1"
+      android:layout_marginTop="16dp" android:columnCount="2" android:rowCount="5" />
+</LinearLayout>

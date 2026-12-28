@@ -8,7 +8,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.custom.lintecam"
+        applicationId = "com.custom.ulite"
         minSdk = 24
         targetSdk = 34
         versionCode = 1
@@ -57,7 +57,7 @@ android {
 }
 
 base {
-    archivesName.set("Lintecam-v1.0")
+    archivesName.set("Ulite-v1.0")
 }
 
 dependencies {

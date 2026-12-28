@@ -1,12 +1,13 @@
-<?xml version='1.0' encoding='utf-8'?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Lintecam</string>
-    <string name="greeting_text">hola</string>
-    <string name="status_glow_active">GLOW VERDE ACTIVO</string>
-    <string name="btn_toggle_glow">Alternar Intensidad Glow</string>
+    <string name="app_name">Ulite</string>
+    <string name="mode_title">ULTRA AHORRO ULITE</string>
+    <string name="btn_exit_mode">Salir</string>
+    <string name="btn_mono_toggle">B/N</string>
+    <string name="btn_copy_error">Copiar error</string>
     <string name="crash_title">Reporte de Error Detectado</string>
-    <string name="crash_subtitle">Lintecam capturo una excepcion inesperada.</string>
-    <string name="btn_copy_error">Copiar Reporte al Portapapeles</string>
+    <string name="crash_subtitle">Ulite capturo una excepcion inesperada.</string>
+    <string name="btn_copy_crash">Copiar Reporte al Portapapeles</string>
     <string name="btn_restart_app">Reiniciar Aplicacion</string>
     <string name="msg_copied">Reporte copiado al portapapeles</string>
 </resources>
