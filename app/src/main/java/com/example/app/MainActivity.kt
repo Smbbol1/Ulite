@@ -108,13 +108,28 @@ class MainActivity : AppCompatActivity() {
         val apps = packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
             .filter { it.activityInfo.packageName != packageName }
             .sortedBy { it.loadLabel(packageManager).toString() }
-        val names = apps.map { it.loadLabel(packageManager).toString() }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Elige aplicacion (${idx + 1}/10)")
-            .setItems(names) { _, which ->
-                val chosen = apps[which].activityInfo.packageName
-                getSharedPreferences("ulite_prefs", MODE_PRIVATE).edit().putString("slot_$idx", chosen).apply()
-                activateUltra()
-            }.show()
+        val gv = GridView(this).apply { numColumns = 8; setPadding(8, 12, 8, 12); verticalSpacing = 12; horizontalSpacing = 6 }
+        val dlg = AlertDialog.Builder(this).setTitle("Elige aplicacion (${idx + 1}/10)").setView(gv).create()
+        gv.adapter = object : BaseAdapter() {
+            override fun getCount() = apps.size
+            override fun getItem(pos: Int) = apps[pos]
+            override fun getItemId(pos: Int) = pos.toLong()
+            override fun getView(pos: Int, cv: View?, parent: android.view.ViewGroup): View {
+                val box = (cv as? LinearLayout) ?: LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(2, 4, 2, 4)
+                    addView(ImageView(this@MainActivity).apply { layoutParams = LinearLayout.LayoutParams(64, 64) })
+                    addView(TextView(this@MainActivity).apply { setTextColor(Color.WHITE); textSize = 9f; maxLines = 1; gravity = Gravity.CENTER })
+                }
+                (box.getChildAt(0) as ImageView).setImageDrawable(apps[pos].loadIcon(packageManager))
+                (box.getChildAt(1) as TextView).text = apps[pos].loadLabel(packageManager)
+                return box
+            }
+        }
+        gv.setOnItemClickListener { _, _, pos, _ ->
+            getSharedPreferences("ulite_prefs", MODE_PRIVATE).edit().putString("slot_$idx", apps[pos].activityInfo.packageName).apply()
+            dlg.dismiss(); activateUltra()
+        }
+        dlg.show()
     }
 
     private fun getAllowedPackages(): Set<String> {
