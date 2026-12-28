@@ -1,0 +1,16 @@
+name: Generar Secretos Permanentes
+on: workflow_dispatch
+jobs:
+  keys:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generar Keystore y TXT
+        run: |
+          keytool -genkeypair -v -keystore master-release.keystore -alias ulite_key -keyalg RSA -keysize 2048 -validity 10000 -storepass UliteMaster2026! -keypass UliteMaster2026! -dname "CN=Ulite,OU=Dev,O=Custom,L=City,S=State,C=US"
+          B64=$(base64 -w 0 master-release.keystore)
+          printf "1) APP_KEYSTORE_B64:\n%s\n\n2) APP_KEYSTORE_PASSWORD:\nUliteMaster2026!\n\n3) APP_KEY_ALIAS:\nulite_key\n\n4) APP_KEY_PASSWORD:\nUliteMaster2026!\n" "$B64" > secretos_ulite.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: secretos-ulite-txt
+          path: secretos_ulite.txt
+          retention-days: 1
