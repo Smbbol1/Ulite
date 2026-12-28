@@ -66,7 +66,8 @@ object PowerEngine {
         val ime = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.substringBefore("/")
         val safe = setOf(ctx.packageName, "android", "com.android.systemui", "com.android.settings", "com.android.phone", "com.google.android.gms", "com.google.android.gsf", ime ?: "")
         val targets = pm.getInstalledApplications(0).map { it.packageName }.filter { it !in safe && it !in allowed }.toTypedArray()
-        if (targets.isNotEmpty()) pm.setPackagesSuspended(targets, suspend, null, null, null)
+        val m = pm.javaClass.methods.firstOrNull { it.name == "setPackagesSuspended" && it.parameterTypes.size == 5 }
+        if (targets.isNotEmpty() && m != null) m.invoke(pm, targets, suspend, null, null, null)
         null
     } catch (e: Exception) { "Suspend: ${e.message}" }
 }
