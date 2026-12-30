@@ -4,6 +4,9 @@
         <permission name="android.permission.WRITE_SECURE_SETTINGS" />
         <permission name="android.permission.SUSPEND_APPS" />
         <permission name="android.permission.FORCE_STOP_PACKAGES" />
+        <permission name="android.permission.CHANGE_COMPONENT_ENABLED_STATE" />
+        <permission name="android.permission.DELETE_CACHE_FILES" />
+        <permission name="android.permission.CLEAR_APP_CACHE" />
         <permission name="android.permission.MANAGE_NETWORK_POLICY" />
         <permission name="android.permission.WRITE_SYNC_SETTINGS" />
     </privapp-permissions>

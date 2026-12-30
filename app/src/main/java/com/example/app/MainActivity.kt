@@ -14,13 +14,15 @@ import java.util.*
 
 class MainActivity : AppCompatActivity() {
     private var isMono = false
+    private val screenOffRx = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context?, i: android.content.Intent?) { if (getSharedPreferences("ulite_prefs", MODE_PRIVATE).getBoolean("auto_clean_off", true)) Thread { runCatching { PowerEngine.optimizeDevice(this@MainActivity, getAllowedPackages()) } }.start() } }
     private lateinit var grid: GridLayout
     private lateinit var tvClock: TextView
     private lateinit var tvBat: TextView
     private lateinit var banner: LinearLayout
     private lateinit var tvAudit: TextView
     private val tickReceiver = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) { updateHeader() }
+        override fun onReceive(c: Context, i: Intent) { updateHeader()
+        runCatching { registerReceiver(screenOffRx, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF)) } }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,6 +35,8 @@ class MainActivity : AppCompatActivity() {
         tvAudit = findViewById(R.id.tvAuditMsg)
         findViewById<Button>(R.id.btnCopyAudit).setOnClickListener { copyAuditError() }
         findViewById<ImageButton>(R.id.btnSettings).setOnClickListener { openUliteSettings() }
+        findViewById<ImageButton>(R.id.btnOptimize).setOnClickListener { it.animate().rotationBy(360f).setDuration(450).start(); val msg = PowerEngine.optimizeDevice(this, getAllowedPackages()); updateHeader(); Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
+        findViewById<ImageButton>(R.id.btnOptimize).setOnLongClickListener { OptimizerDialog.show(this, getAllowedPackages()) { updateHeader() }; true }
         findViewById<Button>(R.id.btnToggleMono).setOnClickListener {
             isMono = !isMono
             PowerEngine.toggleMono(this, isMono)?.let { showAudit(it) }
@@ -60,6 +64,8 @@ class MainActivity : AppCompatActivity() {
     private fun updateHeader() {
         tvClock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
         tvBat.text = PowerEngine.getBatteryEstimate(this)
+        val bLv = registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, 100) ?: 100
+        if (bLv in 1..10 && !isMono) { isMono = true; PowerEngine.toggleMono(this, true); runCatching { android.provider.Settings.System.putInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE, 0); android.provider.Settings.System.putInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS, 38) } }
     }
     private fun renderSlots() {
         grid.removeAllViews()
@@ -152,23 +158,23 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() { super.onPause(); unregisterReceiver(tickReceiver) }
     private val dtDetector by lazy {
         android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
-            override fun onDoubleTap(e: android.view.MotionEvent): Boolean {
-                if (getSharedPreferences("ulite_prefs", MODE_PRIVATE).getBoolean("double_tap_lock", false)) lockScreenNow()
-                return true
-            }
+            private var taps = 0; private var lastTap = 0L
+            private fun fireG(d: Int): Boolean { val a = GestureHelper.getAction(this@MainActivity, d); if (a == 0) return false; GestureHelper.runAction(this@MainActivity, a, { isMono = !isMono; PowerEngine.toggleMono(this@MainActivity, isMono)?.let { showAudit(it) } }, { lockScreenNow() }); return true }
+            override fun onSingleTapUp(e: android.view.MotionEvent): Boolean { val now = android.os.SystemClock.uptimeMillis(); taps = if (now - lastTap < 360) taps + 1 else 1; lastTap = now; if (taps == 2) return fireG(4); if (taps >= 3) { taps = 0; return fireG(5) }; return false }
+            override fun onLongPress(e: android.view.MotionEvent) { fireG(6) }
+            override fun onFling(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, vx: Float, vy: Float): Boolean { val dx = e2.x - (e1?.x ?: e2.x); val dy = e2.y - (e1?.y ?: e2.y); if (kotlin.math.abs(dx) < 110 && kotlin.math.abs(dy) < 110) return false; val dir = if (kotlin.math.abs(dy) > kotlin.math.abs(dx)) (if (dy > 0) 0 else 1) else (if (dx < 0) 2 else 3); return fireG(dir) }
         })
     }
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { dtDetector.onTouchEvent(ev); return super.dispatchTouchEvent(ev) }
     private fun openUliteSettings() {
         val prefs = getSharedPreferences("ulite_prefs", MODE_PRIVATE)
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 24, 48, 16) }
-        val sw = Switch(this).apply { text = "Doble toque en cualquier lugar"; isChecked = prefs.getBoolean("double_tap_lock", false) }
-        sw.setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("double_tap_lock", on).apply(); if (on) ensureLockAdmin() }
-        box.addView(sw)
         val lbl = TextView(this).apply { textSize = 15f; setPadding(0, 32, 0, 8) }
         val customEt = EditText(this).apply { hint = "Segundos personalizados"; inputType = android.text.InputType.TYPE_CLASS_NUMBER }
         box.addView(lbl); setupTimeoutSlider(box, lbl, customEt, prefs)
         addWallpaperSection(box)
+        box.addView(Button(this).apply { text = "Control por gestos"; setOnClickListener { GestureHelper.showConfigDialog(this@MainActivity) { ensureLockAdmin() } } })
+        box.addView(Button(this).apply { text = "Panel Optimizer (RAM / Red / Apps)"; setOnClickListener { OptimizerDialog.show(this@MainActivity, getAllowedPackages()) { updateHeader() } } })
         AlertDialog.Builder(this).setTitle("Ajustes Ulite").setView(box).setNeutralButton("Ajustes Android") { _, _ -> startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }.setPositiveButton("Guardar") { _, _ -> saveCustomTimeout(customEt, prefs) }.show()
     }
     private fun ensureLockAdmin() {
@@ -227,4 +233,6 @@ class MainActivity : AppCompatActivity() {
         val root = findViewById<View>(R.id.rootMain); val f = java.io.File(filesDir, "ulite_wall.jpg")
         if (f.exists()) root.background = android.graphics.drawable.Drawable.createFromPath(f.absolutePath) else root.setBackgroundResource(R.color.amoled_black)
     }
+
+    override fun onDestroy() { runCatching { unregisterReceiver(screenOffRx) }; super.onDestroy() }
 }
