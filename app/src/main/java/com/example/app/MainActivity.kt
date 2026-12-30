@@ -32,12 +32,14 @@ class MainActivity : AppCompatActivity() {
         banner = findViewById(R.id.bannerAudit)
         tvAudit = findViewById(R.id.tvAuditMsg)
         findViewById<Button>(R.id.btnCopyAudit).setOnClickListener { copyAuditError() }
+        findViewById<ImageButton>(R.id.btnSettings).setOnClickListener { openUliteSettings() }
         findViewById<Button>(R.id.btnToggleMono).setOnClickListener {
             isMono = !isMono
             PowerEngine.toggleMono(this, isMono)?.let { showAudit(it) }
         }
         findViewById<Button>(R.id.btnExitUltra).setOnClickListener { exitUltraMode() }
         activateUltra()
+        applySavedWallpaper()
     }
     private fun activateUltra() {
         getSharedPreferences("ulite_prefs", MODE_PRIVATE).edit().putBoolean("active", true).apply()
@@ -67,7 +69,6 @@ class MainActivity : AppCompatActivity() {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setBackgroundColor(Color.parseColor("#0D0D0D"))
                 setPadding(4, 6, 4, 6)
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0; height = 0
@@ -83,9 +84,7 @@ class MainActivity : AppCompatActivity() {
     private fun populateCard(card: LinearLayout, idx: Int, pkg: String?) {
         val label = TextView(this).apply { setTextColor(Color.WHITE); gravity = Gravity.CENTER }
         if (pkg == null) {
-            label.text = "+"
-            label.textSize = 28f
-            card.addView(label)
+            label.text = "+"; label.textSize = 24f; label.setBackgroundResource(R.drawable.bg_slot_circle); card.addView(label, LinearLayout.LayoutParams(72, 72))
             card.setOnClickListener { pickAppForSlot(idx) }
         } else {
             try {
@@ -151,4 +150,74 @@ class MainActivity : AppCompatActivity() {
         updateHeader()
     }
     override fun onPause() { super.onPause(); unregisterReceiver(tickReceiver) }
+    private val dtDetector by lazy {
+        android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onDoubleTap(e: android.view.MotionEvent): Boolean {
+                if (getSharedPreferences("ulite_prefs", MODE_PRIVATE).getBoolean("double_tap_lock", false)) lockScreenNow()
+                return true
+            }
+        })
+    }
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { dtDetector.onTouchEvent(ev); return super.dispatchTouchEvent(ev) }
+    private fun openUliteSettings() {
+        val prefs = getSharedPreferences("ulite_prefs", MODE_PRIVATE)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 24, 48, 16) }
+        val sw = Switch(this).apply { text = "Doble toque en cualquier lugar"; isChecked = prefs.getBoolean("double_tap_lock", false) }
+        sw.setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("double_tap_lock", on).apply(); if (on) ensureLockAdmin() }
+        box.addView(sw)
+        val lbl = TextView(this).apply { textSize = 15f; setPadding(0, 32, 0, 8) }
+        val customEt = EditText(this).apply { hint = "Segundos personalizados"; inputType = android.text.InputType.TYPE_CLASS_NUMBER }
+        box.addView(lbl); setupTimeoutSlider(box, lbl, customEt, prefs)
+        addWallpaperSection(box)
+        AlertDialog.Builder(this).setTitle("Ajustes Ulite").setView(box).setNeutralButton("Ajustes Android") { _, _ -> startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }.setPositiveButton("Guardar") { _, _ -> saveCustomTimeout(customEt, prefs) }.show()
+    }
+    private fun ensureLockAdmin() {
+        val dpm = getSystemService(DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+        val cn = ComponentName(this, ScreenLockAdminReceiver::class.java)
+        if (!dpm.isAdminActive(cn)) startActivity(Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, cn))
+    }
+    private fun lockScreenNow() {
+        val dpm = getSystemService(DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+        val cn = ComponentName(this, ScreenLockAdminReceiver::class.java)
+        if (dpm.isAdminActive(cn)) dpm.lockNow() else ensureLockAdmin()
+    }
+    private fun setupTimeoutSlider(box: LinearLayout, lbl: TextView, et: EditText, prefs: SharedPreferences) {
+        val vals = intArrayOf(15000, 30000, 60000, 300000, 600000, 1200000, -1)
+        val names = arrayOf("15 seg", "30 seg", "1 min", "5 min", "10 min", "20 min", "Libre")
+        val cur = prefs.getInt("screen_timeout_ms", 15000)
+        val idx0 = vals.indexOf(cur).let { if (it >= 0) it else 6 }
+        if (idx0 == 6) et.setText((cur / 1000).toString())
+        et.visibility = if (idx0 == 6) View.VISIBLE else View.GONE
+        lbl.text = "Tiempo de Espera: ${names[idx0]}"
+        val sb = SeekBar(this).apply { max = 6; progress = idx0 }
+        sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar, p: Int, u: Boolean) {
+                lbl.text = "Tiempo de Espera: ${names[p]}"
+                et.visibility = if (p == 6) View.VISIBLE else View.GONE
+                if (p < 6) applyTimeoutMs(vals[p], prefs)
+            }
+            override fun onStartTrackingTouch(s: SeekBar) {}
+            override fun onStopTrackingTouch(s: SeekBar) {}
+        })
+        box.addView(sb); box.addView(et)
+    }
+    private fun saveCustomTimeout(et: EditText, prefs: SharedPreferences) {
+        if (et.visibility == View.VISIBLE) {
+            val sec = et.text.toString().toIntOrNull()?.coerceIn(5, 86400) ?: return
+            applyTimeoutMs(sec * 1000, prefs)
+        }
+    }
+    private fun applyTimeoutMs(ms: Int, prefs: SharedPreferences) {
+        prefs.edit().putInt("screen_timeout_ms", ms).apply()
+        runCatching { android.provider.Settings.System.putInt(contentResolver, android.provider.Settings.SCREEN_OFF_TIMEOUT, ms) }
+    }
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(req: Int, res: Int, data: Intent?) {
+        super.onActivityResult(req, res, data)
+        if (req == 901 && res == RESULT_OK) data?.data?.let { u -> runCatching { contentResolver.openInputStream(u)?.use { inp -> java.io.File(filesDir, "ulite_wall.jpg").outputStream().use { inp.copyTo(it) } }; applySavedWallpaper() } }
+    }
+    private fun applySavedWallpaper() {
+        val root = findViewById<View>(R.id.rootMain); val f = java.io.File(filesDir, "ulite_wall.jpg")
+        if (f.exists()) root.background = android.graphics.drawable.Drawable.createFromPath(f.absolutePath) else root.setBackgroundResource(R.color.amoled_black)
+    }
 }

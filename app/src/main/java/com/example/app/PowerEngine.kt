@@ -34,7 +34,7 @@ object PowerEngine {
             Settings.Global.putFloat(cr, "animator_duration_scale", 0f)
         }
         runCatching { Settings.System.putFloat(cr, "peak_refresh_rate", 60f) }
-        runCatching { Settings.System.putInt(cr, Settings.System.SCREEN_OFF_TIMEOUT, 15000) }
+        runCatching { if (!prefs.contains("prev_timeout")) prefs.edit().putInt("prev_timeout", Settings.System.getInt(cr, Settings.System.SCREEN_OFF_TIMEOUT, 60000)).apply(); Settings.System.putInt(cr, Settings.System.SCREEN_OFF_TIMEOUT, prefs.getInt("screen_timeout_ms", 15000)) }
         runCatching { ContentResolver.setMasterSyncAutomatically(false) }
         runCatching {
             val prevLoc = Settings.Secure.getInt(cr, Settings.Secure.LOCATION_MODE, 0)
@@ -60,7 +60,7 @@ object PowerEngine {
             Settings.Global.putFloat(cr, "animator_duration_scale", 1f)
         }
         runCatching { Settings.System.putFloat(cr, "peak_refresh_rate", 120f) }
-        runCatching { Settings.System.putInt(cr, Settings.System.SCREEN_OFF_TIMEOUT, 60000) }
+        runCatching { Settings.System.putInt(cr, Settings.System.SCREEN_OFF_TIMEOUT, prefs.getInt("prev_timeout", 60000)); prefs.edit().remove("prev_timeout").apply() }
         runCatching { ContentResolver.setMasterSyncAutomatically(true) }
         runCatching {
             val prevLoc = prefs.getInt("prev_loc", 0)
@@ -76,12 +76,32 @@ object PowerEngine {
         return suspendOthers(ctx, emptySet(), false)
     }
 
-    private fun suspendOthers(ctx: Context, allowed: Set<String>, suspend: Boolean): String? = runCatching {
-        val pm = ctx.packageManager
-        val ime = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.substringBefore("/")
-        val safe = setOf(ctx.packageName, "android", "com.android.systemui", "com.android.settings", "com.android.phone", "com.google.android.gms", "com.google.android.gsf", ime ?: "")
-        val targets = pm.getInstalledApplications(0).map { it.packageName }.filter { it !in safe && it !in allowed }.toTypedArray()
-        val m = pm.javaClass.methods.firstOrNull { it.name == "setPackagesSuspended" && it.parameterTypes.size == 5 }
-        if (targets.isNotEmpty() && m != null) m.invoke(pm, targets, suspend, null, null, null)
-    }.exceptionOrNull()?.let { "Suspend: ${it.cause?.message ?: it.message}" }
+    private fun suspendOthers(ctx: Context, allowed: Set<String>, suspend: Boolean): String? {
+        val pm = ctx.packageManager; val cr = ctx.contentResolver
+        val prefs = ctx.getSharedPreferences("ulite_prefs", Context.MODE_PRIVATE)
+        val ime = Settings.Secure.getString(cr, Settings.Secure.DEFAULT_INPUT_METHOD)?.substringBefore("/")
+        val core = setOf(ctx.packageName, "android", "com.android.systemui", "com.android.settings", "com.android.providers.settings", "com.android.phone", "com.android.server.telecom", "com.google.android.gms", "com.google.android.gsf", ime ?: "")
+        if (!suspend) {
+            if (prefs.contains("prev_zen")) { runCatching { Settings.Global.putInt(cr, "zen_mode", prefs.getInt("prev_zen", 0)) }; prefs.edit().remove("prev_zen").apply() }
+            val dis = prefs.getStringSet("disabled_pkgs", emptySet()) ?: emptySet()
+            val all = (pm.getInstalledApplications(0).map { it.packageName } + dis).distinct().filter { it !in core }
+            runCatching { val m = pm.javaClass.methods.first { it.name == "setPackagesSuspended" && it.parameterTypes.size == 5 }; m.invoke(pm, all.toTypedArray(), false, null, null, null) }
+            val sh = (all.map { "pm unsuspend $it" } + dis.map { "pm enable $it" }).joinToString("; ")
+            prefs.edit().remove("disabled_pkgs").apply()
+            return runCatching { if (sh.isNotEmpty()) ProcessBuilder("su", "-c", sh).start().waitFor() }.exceptionOrNull()?.let { "Restore: ${it.message}" }
+        }
+        val hasPhone = allowed.any { it.contains("dialer") || it.contains("contacts") || it.contains("phone") }
+        if (!hasPhone) { if (!prefs.contains("prev_zen")) prefs.edit().putInt("prev_zen", Settings.Global.getInt(cr, "zen_mode", 0)).apply(); runCatching { Settings.Global.putInt(cr, "zen_mode", 2) } }
+        val targets = pm.getInstalledApplications(0).filter { it.packageName !in core && it.packageName !in allowed }
+        val pkgs = targets.map { it.packageName }.toTypedArray()
+        if (pkgs.isEmpty()) return null
+        runCatching { val m = pm.javaClass.methods.first { it.name == "setPackagesSuspended" && it.parameterTypes.size == 5 }; m.invoke(pm, pkgs, true, null, null, null) }
+        val toDisable = targets.filter { (it.flags and android.content.pm.ApplicationInfo.FLAG_PERSISTENT) == 0 && (it.packageName.contains("dialer") || it.packageName.contains("incallui") || (it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0) }.map { it.packageName }
+        prefs.edit().putStringSet("disabled_pkgs", toDisable.toSet()).apply()
+        return runCatching {
+            val sh = (pkgs.map { "pm suspend $it; am force-stop $it" } + toDisable.map { "pm disable-user --user 0 $it" }).joinToString("; ")
+            val p = ProcessBuilder("su", "-c", sh).redirectErrorStream(true).start()
+            if (p.waitFor() != 0) throw RuntimeException(p.inputStream.bufferedReader().readText().trim())
+        }.exceptionOrNull()?.let { "Suspend: ${it.message}" }
+    }
 }
