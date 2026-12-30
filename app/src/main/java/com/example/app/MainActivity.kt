@@ -211,6 +211,13 @@ class MainActivity : AppCompatActivity() {
         prefs.edit().putInt("screen_timeout_ms", ms).apply()
         runCatching { android.provider.Settings.System.putInt(contentResolver, android.provider.Settings.SCREEN_OFF_TIMEOUT, ms) }
     }
+    private fun addWallpaperSection(box: LinearLayout) {
+        box.addView(TextView(this).apply { text = "Fondo de Pantalla"; textSize = 15f; setPadding(0, 32, 0, 12) })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val bPick = Button(this).apply { text = "Elegir de Galeria"; setOnClickListener { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }, 901) } }
+        val bClr = Button(this).apply { text = "Negro AMOLED"; setOnClickListener { java.io.File(filesDir, "ulite_wall.jpg").delete(); applySavedWallpaper() } }
+        row.addView(bPick); row.addView(bClr); box.addView(row)
+    }
     @Suppress("DEPRECATION")
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         super.onActivityResult(req, res, data)
