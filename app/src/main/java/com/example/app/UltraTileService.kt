@@ -16,7 +16,7 @@ class UltraTileService : TileService() {
         val prefs = getSharedPreferences("ulite_prefs", Context.MODE_PRIVATE)
         val next = !prefs.getBoolean("active", false)
         prefs.edit().putBoolean("active", next).apply()
-        if (!next) PowerEngine.restoreNormalMode(this)
+        if (!next) { val appCtx = applicationContext; Thread { PowerEngine.restoreNormalMode(appCtx) }.start() }
         val i = Intent(this, MainActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
         startActivityAndCollapse(i)
     }

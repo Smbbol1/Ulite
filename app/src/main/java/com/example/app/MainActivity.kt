@@ -14,6 +14,17 @@ import java.util.*
 
 class MainActivity : AppCompatActivity() {
     private var isMono = false
+    private var cachedApps: List<android.content.pm.ResolveInfo>? = null
+    private val cachedLbls = HashMap<String, String>()
+    private val cachedIcons = HashMap<String, android.graphics.drawable.Drawable>()
+    private fun preloadApps() {
+        Thread {
+            val intent = Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
+            val raw = packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL).filter { it.activityInfo.packageName != packageName }
+            raw.forEach { cachedLbls.getOrPut(it.activityInfo.packageName) { it.loadLabel(packageManager).toString() } }
+            cachedApps = raw.sortedBy { (cachedLbls[it.activityInfo.packageName] ?: "").lowercase() }
+        }.start()
+    }
     private val screenOffRx = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context?, i: android.content.Intent?) { if (getSharedPreferences("ulite_prefs", MODE_PRIVATE).getBoolean("auto_clean_off", true)) Thread { runCatching { PowerEngine.optimizeDevice(this@MainActivity, getAllowedPackages()) } }.start() } }
     private lateinit var grid: GridLayout
     private lateinit var tvClock: TextView
@@ -35,26 +46,29 @@ class MainActivity : AppCompatActivity() {
         tvAudit = findViewById(R.id.tvAuditMsg)
         findViewById<Button>(R.id.btnCopyAudit).setOnClickListener { copyAuditError() }
         findViewById<ImageButton>(R.id.btnSettings).setOnClickListener { openUliteSettings() }
-        findViewById<ImageButton>(R.id.btnOptimize).setOnClickListener { it.animate().rotationBy(360f).setDuration(450).start(); val msg = PowerEngine.optimizeDevice(this, getAllowedPackages()); updateHeader(); Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
+        findViewById<ImageButton>(R.id.btnOptimize).setOnClickListener { it.animate().rotationBy(360f).setDuration(450).start(); val a = getAllowedPackages(); Thread { val msg = PowerEngine.optimizeDevice(this, a); runOnUiThread { updateHeader(); Toast.makeText(this, msg, Toast.LENGTH_LONG).show() } }.start() }
         findViewById<ImageButton>(R.id.btnOptimize).setOnLongClickListener { OptimizerDialog.show(this, getAllowedPackages()) { updateHeader() }; true }
         findViewById<Button>(R.id.btnToggleMono).setOnClickListener {
             isMono = !isMono
             PowerEngine.toggleMono(this, isMono)?.let { showAudit(it) }
         }
         findViewById<Button>(R.id.btnExitUltra).setOnClickListener { exitUltraMode() }
+        preloadApps()
         activateUltra()
         applySavedWallpaper()
     }
     private fun activateUltra() {
         getSharedPreferences("ulite_prefs", MODE_PRIVATE).edit().putBoolean("active", true).apply()
-        PowerEngine.applyUltraMode(this, getAllowedPackages())?.let { showAudit(it) }
         renderSlots()
         updateHeader()
+        val allowed = getAllowedPackages()
+        Thread { val err = PowerEngine.applyUltraMode(this, allowed); if (err != null) runOnUiThread { showAudit(err) } }.start()
     }
 
     private fun exitUltraMode() {
         getSharedPreferences("ulite_prefs", MODE_PRIVATE).edit().putBoolean("active", false).apply()
-        PowerEngine.restoreNormalMode(this)
+        val appCtx = applicationContext
+        Thread { PowerEngine.restoreNormalMode(appCtx) }.start()
         packageManager.clearPackagePreferredActivities(packageName)
         val home = Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_HOME) }
         startActivity(Intent.createChooser(home, "Selecciona tu inicio habitual"))
@@ -63,9 +77,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateHeader() {
         tvClock.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-        tvBat.text = PowerEngine.getBatteryEstimate(this)
+        Thread {
+            val est = PowerEngine.getBatteryEstimate(this)
         val bLv = registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, 100) ?: 100
         if (bLv in 1..10 && !isMono) { isMono = true; PowerEngine.toggleMono(this, true); runCatching { android.provider.Settings.System.putInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE, 0); android.provider.Settings.System.putInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS, 38) } }
+            runOnUiThread { tvBat.text = est }
+        }.start()
     }
     private fun renderSlots() {
         grid.removeAllViews()
@@ -110,9 +127,9 @@ class MainActivity : AppCompatActivity() {
     }
     private fun pickAppForSlot(idx: Int) {
         val intent = Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
-        val apps = packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
-            .filter { it.activityInfo.packageName != packageName }
-            .sortedBy { it.loadLabel(packageManager).toString() }
+        val lbls = cachedLbls
+        val icons = cachedIcons
+        val apps = cachedApps ?: packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL).filter { it.activityInfo.packageName != packageName }.sortedBy { lbls.getOrPut(it.activityInfo.packageName) { it.loadLabel(packageManager).toString() }.lowercase() }.also { cachedApps = it }
         val gv = GridView(this).apply { numColumns = 8; setPadding(8, 12, 8, 12); verticalSpacing = 12; horizontalSpacing = 6 }
         val dlg = AlertDialog.Builder(this).setTitle("Elige aplicacion (${idx + 1}/10)").setView(gv).create()
         gv.adapter = object : BaseAdapter() {
@@ -125,8 +142,9 @@ class MainActivity : AppCompatActivity() {
                     addView(ImageView(this@MainActivity).apply { layoutParams = LinearLayout.LayoutParams(64, 64) })
                     addView(TextView(this@MainActivity).apply { setTextColor(Color.WHITE); textSize = 9f; maxLines = 1; gravity = Gravity.CENTER })
                 }
-                (box.getChildAt(0) as ImageView).setImageDrawable(apps[pos].loadIcon(packageManager))
-                (box.getChildAt(1) as TextView).text = apps[pos].loadLabel(packageManager)
+                val pkg = apps[pos].activityInfo.packageName
+                (box.getChildAt(0) as ImageView).setImageDrawable(icons.getOrPut(pkg) { apps[pos].loadIcon(packageManager) })
+                (box.getChildAt(1) as TextView).text = lbls[pkg] ?: pkg
                 return box
             }
         }

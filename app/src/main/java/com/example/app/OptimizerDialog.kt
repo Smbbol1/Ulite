@@ -36,7 +36,7 @@ object OptimizerDialog {
                 val temp = (bSt?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
                 pane.addView(TextView(ctx).apply { text = "${Build.MODEL} - Android ${Build.VERSION.RELEASE}\nRAM libre: ${mi.availMem / 1048576} MB / ${mi.totalMem / 1048576} MB\nAlmacenamiento libre: ${st.availableBytes / 1073741824} GB | Temp: ${temp} C"; setTextColor(Color.WHITE); textSize = 13f })
                 val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 12, 0, 12) }
-                row.addView(Button(ctx).apply { text = "Liberar RAM + Cache"; layoutParams = LinearLayout.LayoutParams(0, -2, 1f); setOnClickListener { val m = PowerEngine.optimizeDevice(ctx, allowed); onRefresh(); Toast.makeText(ctx, m, Toast.LENGTH_SHORT).show(); drawTab(0) } })
+                row.addView(Button(ctx).apply { text = "Liberar RAM + Cache"; layoutParams = LinearLayout.LayoutParams(0, -2, 1f); setOnClickListener { isEnabled = false; Thread { val m = PowerEngine.optimizeDevice(ctx, allowed); post { onRefresh(); Toast.makeText(ctx, m, Toast.LENGTH_SHORT).show(); drawTab(0) } }.start() } })
                 pane.addView(row)
                 val prot = setOf(ctx.packageName, "android", "com.android.systemui", "com.google.android.gms", "com.android.vending") + allowed
                 am.runningAppProcesses?.take(12)?.forEach { pr ->
