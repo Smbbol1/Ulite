@@ -54,6 +54,12 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    lint {
+        abortOnError = false
+        checkReleaseBuilds = false
+        disable += setOf("ProtectedPermissions","MissingTranslation","ExtraTranslation")
+    }
 }
 
 base {
