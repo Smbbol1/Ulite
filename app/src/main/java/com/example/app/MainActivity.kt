@@ -209,7 +209,7 @@ class MainActivity : AppCompatActivity() {
     }
     private fun applyTimeoutMs(ms: Int, prefs: SharedPreferences) {
         prefs.edit().putInt("screen_timeout_ms", ms).apply()
-        runCatching { android.provider.Settings.System.putInt(contentResolver, android.provider.Settings.SCREEN_OFF_TIMEOUT, ms) }
+        runCatching { android.provider.Settings.System.putInt(contentResolver, "screen_off_timeout", ms) }
     }
     private fun addWallpaperSection(box: LinearLayout) {
         box.addView(TextView(this).apply { text = "Fondo de Pantalla"; textSize = 15f; setPadding(0, 32, 0, 12) })
