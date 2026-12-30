@@ -114,13 +114,10 @@ object PowerEngine {
         val prefs = ctx.getSharedPreferences("ulite_prefs", Context.MODE_PRIVATE)
         val ime = Settings.Secure.getString(cr, Settings.Secure.DEFAULT_INPUT_METHOD)?.substringBefore("/")
         val core = setOf(ctx.packageName, "android", "com.android.systemui", "com.android.settings", "com.android.providers.settings", "com.android.phone", "com.android.server.telecom", "com.google.android.gms", "com.google.android.gsf", ime ?: "")
-        val sig = allowed.sorted().joinToString(",")
-        if (suspend && prefs.getString("last_sig", "") == sig) return null
-        prefs.edit().putString("last_sig", if (suspend) sig else "").apply()
         if (!suspend) {
             if (prefs.contains("prev_zen")) { runCatching { Settings.Global.putInt(cr, "zen_mode", prefs.getInt("prev_zen", 0)) }; prefs.edit().remove("prev_zen").apply() }
             val dis = prefs.getStringSet("disabled_pkgs", emptySet()) ?: emptySet()
-            val all = if (allowed.isNotEmpty()) allowed.filter { it !in core } else (pm.getInstalledApplications(0).map { it.packageName } + dis).distinct().filter { it !in core }
+            val all = (pm.getInstalledApplications(0).map { it.packageName } + dis).distinct().filter { it !in core }
             runCatching { val m = pm.javaClass.methods.first { it.name == "setPackagesSuspended" && it.parameterTypes.size == 5 }; m.invoke(pm, all.toTypedArray(), false, null, null, null) }
             dis.forEach { runCatching { pm.setApplicationEnabledSetting(it, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, 0) } }
             prefs.edit().remove("disabled_pkgs").apply()
