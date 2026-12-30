@@ -3,6 +3,7 @@ package com.example.app
 import android.app.ActivityManager
 import android.bluetooth.BluetoothManager
 import android.content.*
+import android.content.pm.PackageManager
 import android.os.BatteryManager
 import android.provider.Settings
 import kotlin.math.abs
