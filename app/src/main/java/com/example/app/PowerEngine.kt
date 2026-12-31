@@ -9,6 +9,8 @@ import android.provider.Settings
 import kotlin.math.abs
 
 object PowerEngine {
+    private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
+    fun ensurePkgReady(ctx: Context, pkg: String) { val pm = ctx.packageManager; runCatching { pm.setApplicationEnabledSetting(pkg, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, 0) }; runCatching { val m = pm.javaClass.methods.first { it.name == "setPackagesSuspended" && it.parameterTypes.size == 5 }; m.invoke(pm, arrayOf(pkg), false, null, null, null) }; if (hasSu()) runCatching { ProcessBuilder("su", "-c", "pm unsuspend $pkg; pm enable $pkg").start().waitFor() } }
     fun getBatteryEstimate(ctx: Context): String {
         val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
         val st = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -33,6 +35,8 @@ object PowerEngine {
     }.exceptionOrNull()?.let { "B/N: ${it.message}" }
 
     fun applyUltraMode(ctx: Context, allowedPkgs: Set<String>): String? {
+        if (!busy.compareAndSet(false, true)) return null
+        try {
         val cr = ctx.contentResolver
         val prefs = ctx.getSharedPreferences("ulite_prefs", Context.MODE_PRIVATE)
         runCatching { Settings.Global.putInt(cr, "low_power", 1) }
@@ -55,6 +59,7 @@ object PowerEngine {
             if (bt != null && bt.isEnabled) { prefs.edit().putBoolean("prev_bt", true).apply(); @Suppress("DEPRECATION") bt.disable() }
         }
         return suspendOthers(ctx, allowedPkgs, true)
+        } finally { busy.set(false) }
     }
 
     fun restoreNormalMode(ctx: Context): String? {
@@ -138,7 +143,7 @@ object PowerEngine {
         val pkgs = targets.map { it.packageName }.toTypedArray()
         if (pkgs.isEmpty()) return null
         runCatching { val m = pm.javaClass.methods.first { it.name == "setPackagesSuspended" && it.parameterTypes.size == 5 }; m.invoke(pm, pkgs, true, null, null, null) }
-        val toDisable = targets.filter { (it.flags and android.content.pm.ApplicationInfo.FLAG_PERSISTENT) == 0 && (it.packageName.contains("dialer") || it.packageName.contains("incallui") || (it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0) }.map { it.packageName }
+        val toDisable = targets.filter { it.enabled && (it.flags and android.content.pm.ApplicationInfo.FLAG_PERSISTENT) == 0 && (it.packageName.contains("dialer") || it.packageName.contains("incallui") || (it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0) }.map { it.packageName }
         prefs.edit().putStringSet("disabled_pkgs", toDisable.toSet()).apply()
         val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val fs = runCatching { am.javaClass.getMethod("forceStopPackage", String::class.java) }.getOrNull()

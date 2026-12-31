@@ -33,7 +33,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvAudit: TextView
     private val tickReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) { updateHeader()
-        runCatching { registerReceiver(screenOffRx, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF)) } }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,6 +53,7 @@ class MainActivity : AppCompatActivity() {
             PowerEngine.toggleMono(this, isMono)?.let { showAudit(it) }
         }
         findViewById<Button>(R.id.btnExitUltra).setOnClickListener { exitUltraMode() }
+        runCatching { registerReceiver(screenOffRx, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF)) }
         preloadApps()
         activateUltra()
         applySavedWallpaper()
@@ -117,7 +118,7 @@ class MainActivity : AppCompatActivity() {
                 label.text = packageManager.getApplicationLabel(info)
                 label.textSize = 10f; label.maxLines = 1
                 card.addView(label)
-                card.setOnClickListener { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } }
+                card.setOnClickListener { val i = packageManager.getLaunchIntentForPackage(pkg); if (i != null) startActivity(i) else Thread { PowerEngine.ensurePkgReady(this, pkg); runOnUiThread { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } ?: showAudit("No se pudo abrir: $pkg") } }.start() }
                 card.setOnLongClickListener {
                     getSharedPreferences("ulite_prefs", MODE_PRIVATE).edit().remove("slot_$idx").apply()
                     activateUltra(); true
@@ -129,9 +130,9 @@ class MainActivity : AppCompatActivity() {
         val intent = Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
         val lbls = cachedLbls
         val icons = cachedIcons
-        val apps = cachedApps ?: packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL).filter { it.activityInfo.packageName != packageName }.sortedBy { lbls.getOrPut(it.activityInfo.packageName) { it.loadLabel(packageManager).toString() }.lowercase() }.also { cachedApps = it }
+        var apps = cachedApps ?: emptyList()
         val gv = GridView(this).apply { numColumns = 8; setPadding(8, 12, 8, 12); verticalSpacing = 12; horizontalSpacing = 6 }
-        val dlg = AlertDialog.Builder(this).setTitle("Elige aplicacion (${idx + 1}/10)").setView(gv).create()
+        val hdr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(44, 28, 28, 12) }; hdr.addView(TextView(this).apply { text = "Elige aplicacion (${idx + 1}/10)"; textSize = 18f; setTextColor(Color.WHITE); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }); val btnRef = ImageButton(this).apply { setImageResource(R.drawable.ic_refresh); setBackgroundColor(Color.TRANSPARENT); setPadding(16, 16, 16, 16); contentDescription = "Actualizar" }; hdr.addView(btnRef); val dlg = AlertDialog.Builder(this).setCustomTitle(hdr).setView(gv).create()
         gv.adapter = object : BaseAdapter() {
             override fun getCount() = apps.size
             override fun getItem(pos: Int) = apps[pos]
@@ -152,7 +153,7 @@ class MainActivity : AppCompatActivity() {
             getSharedPreferences("ulite_prefs", MODE_PRIVATE).edit().putString("slot_$idx", apps[pos].activityInfo.packageName).apply()
             dlg.dismiss(); activateUltra()
         }
-        dlg.show()
+        fun reloadList(clear: Boolean) { if (clear) { lbls.clear(); icons.clear() }; Thread { val fresh = packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL).filter { it.activityInfo.packageName != packageName }.sortedBy { lbls.getOrPut(it.activityInfo.packageName) { it.loadLabel(packageManager).toString() }.lowercase() }; cachedApps = fresh; runOnUiThread { if (dlg.isShowing) { apps = fresh; (gv.adapter as? BaseAdapter)?.notifyDataSetChanged() } } }.start() }; btnRef.setOnClickListener { it.animate().rotationBy(360f).setDuration(400).start(); reloadList(true) }; dlg.show(); reloadList(false)
     }
 
     private fun getAllowedPackages(): Set<String> {
@@ -172,6 +173,7 @@ class MainActivity : AppCompatActivity() {
             addAction(Intent.ACTION_TIME_TICK); addAction(Intent.ACTION_BATTERY_CHANGED)
         })
         updateHeader()
+        preloadApps()
     }
     override fun onPause() { super.onPause(); unregisterReceiver(tickReceiver) }
     private val dtDetector by lazy {
