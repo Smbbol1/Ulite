@@ -207,7 +207,7 @@ class MainActivity : AppCompatActivity() {
     private fun lockScreenNow() {
         val dpm = getSystemService(DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
         val cn = ComponentName(this, ScreenLockAdminReceiver::class.java)
-        if (dpm.isAdminActive(cn)) dpm.lockNow() else { Thread { PowerEngine.runSu("input keyevent 26") }.start(); ensureLockAdmin() }
+        if (dpm.isAdminActive(cn)) dpm.lockNow() else { Thread { runCatching { ProcessBuilder("su", "-c", "input keyevent 26").start() } }.start(); ensureLockAdmin() }
     }
     private fun setupTimeoutSlider(box: LinearLayout, lbl: TextView, et: EditText, prefs: SharedPreferences) {
         val vals = intArrayOf(15000, 30000, 60000, 300000, 600000, 1200000, -1)
