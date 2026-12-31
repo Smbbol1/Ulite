@@ -179,11 +179,13 @@ class MainActivity : AppCompatActivity() {
     private val dtDetector by lazy {
         android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
             private var taps = 0; private var lastTap = 0L
+            private val h = android.os.Handler(android.os.Looper.getMainLooper())
+            private val tapRun = Runnable { val c = taps; taps = 0; if (c == 2) fireG(4) else if (c >= 3) fireG(5) }
             private fun fireG(d: Int): Boolean { val a = GestureHelper.getAction(this@MainActivity, d); if (a == 0) return false; GestureHelper.runAction(this@MainActivity, a, { isMono = !isMono; PowerEngine.toggleMono(this@MainActivity, isMono)?.let { showAudit(it) } }, { lockScreenNow() }); return true }
-            override fun onSingleTapUp(e: android.view.MotionEvent): Boolean { val now = android.os.SystemClock.uptimeMillis(); taps = if (now - lastTap < 360) taps + 1 else 1; lastTap = now; if (taps == 2) return fireG(4); if (taps >= 3) { taps = 0; return fireG(5) }; return false }
-            override fun onLongPress(e: android.view.MotionEvent) { fireG(6) }
-            override fun onFling(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, vx: Float, vy: Float): Boolean { val dx = e2.x - (e1?.x ?: e2.x); val dy = e2.y - (e1?.y ?: e2.y); if (kotlin.math.abs(dx) < 110 && kotlin.math.abs(dy) < 110) return false; val dir = if (kotlin.math.abs(dy) > kotlin.math.abs(dx)) (if (dy > 0) 0 else 1) else (if (dx < 0) 2 else 3); return fireG(dir) }
-        })
+            override fun onSingleTapUp(e: android.view.MotionEvent): Boolean { val now = android.os.SystemClock.uptimeMillis(); taps = if (now - lastTap < 340) taps + 1 else 1; lastTap = now; h.removeCallbacks(tapRun); if (taps == 2 && GestureHelper.getAction(this@MainActivity, 5) == 0) { taps = 0; return fireG(4) }; if (taps >= 3) { taps = 0; return fireG(5) }; if (taps == 2) h.postDelayed(tapRun, 230L); return false }
+            override fun onLongPress(e: android.view.MotionEvent) { h.removeCallbacks(tapRun); taps = 0; fireG(6) }
+            override fun onFling(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, vx: Float, vy: Float): Boolean { h.removeCallbacks(tapRun); taps = 0; val dx = e2.x - (e1?.x ?: e2.x); val dy = e2.y - (e1?.y ?: e2.y); if (kotlin.math.abs(dx) < 110 && kotlin.math.abs(dy) < 110) return false; val dir = if (kotlin.math.abs(dy) > kotlin.math.abs(dx)) (if (dy > 0) 0 else 1) else (if (dx < 0) 2 else 3); return fireG(dir) }
+        }).apply { setOnDoubleTapListener(null) }
     }
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { dtDetector.onTouchEvent(ev); return super.dispatchTouchEvent(ev) }
     private fun openUliteSettings() {
@@ -205,7 +207,7 @@ class MainActivity : AppCompatActivity() {
     private fun lockScreenNow() {
         val dpm = getSystemService(DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
         val cn = ComponentName(this, ScreenLockAdminReceiver::class.java)
-        if (dpm.isAdminActive(cn)) dpm.lockNow() else ensureLockAdmin()
+        if (dpm.isAdminActive(cn)) dpm.lockNow() else { Thread { PowerEngine.runSu("input keyevent 26") }.start(); ensureLockAdmin() }
     }
     private fun setupTimeoutSlider(box: LinearLayout, lbl: TextView, et: EditText, prefs: SharedPreferences) {
         val vals = intArrayOf(15000, 30000, 60000, 300000, 600000, 1200000, -1)
