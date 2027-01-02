@@ -24,7 +24,9 @@ object OptimizerDialog {
         val names = arrayOf("RAM", "Apps", "Red", "Seguridad")
         val btns = Array(4) { i -> Button(ctx).apply { text = names[i]; textSize = 11f; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) } }
 
+        var applyBtn: Button? = null; val sel = LinkedHashSet<String>()
         fun drawTab(idx: Int) {
+            sel.clear(); applyBtn?.apply { text = "APLICAR (0)"; isEnabled = false; visibility = if (idx == 1) android.view.View.VISIBLE else android.view.View.GONE }
             pane.removeAllViews()
             btns.forEachIndexed { j, b -> b.setTextColor(if (j == idx) Color.parseColor("#4ADE80") else Color.LTGRAY) }
             val pm = ctx.packageManager
@@ -46,7 +48,8 @@ object OptimizerDialog {
             } else if (idx == 1) {
                 val dis = pm.getInstalledApplications(0).filter { !it.enabled && it.packageName != ctx.packageName }
                 pane.addView(TextView(ctx).apply { text = "Apps deshabilitadas (${dis.size}):"; setTextColor(Color.parseColor("#4ADE80")); textSize = 13f })
-                val ign = PowerEngine.getIgnored(ctx); dis.take(15).forEach { ai -> val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }; row.addView(Button(ctx).apply { text = "Reactivar: ${ai.loadLabel(pm)}"; textSize = 11f; layoutParams = LinearLayout.LayoutParams(0, -2, 1f); setOnClickListener { Thread { PowerEngine.ensurePkgReady(ctx, ai.packageName); android.os.Handler(android.os.Looper.getMainLooper()).post { drawTab(1); onRefresh() } }.start() } }); row.addView(CheckBox(ctx).apply { text = "Ignorar"; setTextColor(Color.WHITE); textSize = 11f; isChecked = ai.packageName in ign; setOnCheckedChangeListener { _, chk -> if (chk) Thread { PowerEngine.ignoreAndEnable(ctx, ai.packageName); android.os.Handler(android.os.Looper.getMainLooper()).post { drawTab(1); onRefresh() } }.start() } }); pane.addView(row) }
+                val ign = PowerEngine.getIgnored(ctx); dis.take(15).forEach { ai -> val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }; row.addView(Button(ctx).apply { text = "Abrir temp: ${ai.loadLabel(pm)}"; textSize = 11f; layoutParams = LinearLayout.LayoutParams(0, -2, 1f); setOnClickListener { Thread { PowerEngine.ensurePkgReady(ctx, ai.packageName); android.os.Handler(android.os.Looper.getMainLooper()).post { onRefresh(); pm.getLaunchIntentForPackage(ai.packageName)?.let { ctx.startActivity(it) } ?: drawTab(1) } }.start() } }); row.addView(CheckBox(ctx).apply { text = "Ignorar"; setTextColor(Color.WHITE); textSize = 11f; isChecked = ai.packageName in ign; setOnCheckedChangeListener { _, chk -> if (chk) sel.add(ai.packageName) else sel.remove(ai.packageName); applyBtn?.apply { isEnabled = sel.isNotEmpty(); text = "APLICAR (${sel.size})" } } }); pane.addView(row) }; if (ign.isNotEmpty()) { pane.addView(TextView(ctx).apply { text = "
+Apps ignoradas (${ign.size}):"; setTextColor(Color.parseColor("#60A5FA")); textSize = 13f }); ign.forEach { pkg -> val lbl = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg); pane.addView(Button(ctx).apply { text = "Quitar ignorada: $lbl"; textSize = 11f; setOnClickListener { PowerEngine.unignorePkg(ctx, pkg); drawTab(1) } }) } }
                 val usm = ctx.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
                 val now = System.currentTimeMillis()
                 val used = usm.queryUsageStats(UsageStatsManager.INTERVAL_MONTHLY, now - 2592000000L, now).filter { it.totalTimeInForeground > 60000L }.map { it.packageName }.toSet()
@@ -86,6 +89,6 @@ object OptimizerDialog {
         }
         btns.forEachIndexed { i, b -> b.setOnClickListener { drawTab(i) }; tabs.addView(b) }
         root.addView(tabs); root.addView(body); drawTab(0)
-        AlertDialog.Builder(ctx).setTitle("Ulite Optimizer").setView(root).setPositiveButton("Cerrar", null).show()
+        val dlg = AlertDialog.Builder(ctx).setTitle("Ulite Optimizer").setView(root).setNeutralButton("APLICAR (0)", null).setPositiveButton("Cerrar", null).create(); dlg.show(); applyBtn = dlg.getButton(AlertDialog.BUTTON_NEUTRAL).apply { visibility = android.view.View.GONE; isEnabled = false; setOnClickListener { val batch = sel.toSet(); if (batch.isNotEmpty()) { isEnabled = false; Thread { PowerEngine.ignoreAndEnableAll(ctx, batch); android.os.Handler(android.os.Looper.getMainLooper()).post { Toast.makeText(ctx, "${batch.size} apps ignoradas y habilitadas", Toast.LENGTH_SHORT).show(); drawTab(1); onRefresh() } }.start() } } }
     }
 }

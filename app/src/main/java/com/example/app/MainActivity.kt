@@ -25,7 +25,7 @@ class MainActivity : AppCompatActivity() {
             cachedApps = raw.sortedBy { (cachedLbls[it.activityInfo.packageName] ?: "").lowercase() }
         }.start()
     }
-    private val screenOffRx = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context?, i: android.content.Intent?) { if (getSharedPreferences("ulite_prefs", MODE_PRIVATE).getBoolean("auto_clean_off", true)) Thread { runCatching { PowerEngine.optimizeDevice(this@MainActivity, getAllowedPackages()) } }.start() } }
+    private val screenOffRx = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context?, i: android.content.Intent?) { if (getSharedPreferences("ulite_prefs", MODE_PRIVATE).getBoolean("auto_clean_off", true)) Thread { runCatching { PowerEngine.smartScreenOffClean(this@MainActivity, getAllowedPackages()) } }.start() } }
     private lateinit var grid: GridLayout
     private lateinit var tvClock: TextView
     private lateinit var tvBat: TextView
@@ -41,7 +41,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
         grid = findViewById(R.id.gridApps)
         tvClock = findViewById(R.id.tvClock)
-        tvBat = findViewById(R.id.tvBatteryEstimate)
+        tvBat = findViewById(R.id.tvBatteryEstimate); tvBat.setOnClickListener { OptimizerDialog.show(this, getAllowedPackages()) { updateHeader() } }
         banner = findViewById(R.id.bannerAudit)
         tvAudit = findViewById(R.id.tvAuditMsg)
         findViewById<Button>(R.id.btnCopyAudit).setOnClickListener { copyAuditError() }
@@ -82,7 +82,7 @@ class MainActivity : AppCompatActivity() {
             val est = PowerEngine.getBatteryEstimate(this)
         val bLv = registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, 100) ?: 100
         if (bLv in 1..10 && !isMono) { isMono = true; PowerEngine.toggleMono(this, true); runCatching { android.provider.Settings.System.putInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE, 0); android.provider.Settings.System.putInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS, 38) } }
-            runOnUiThread { tvBat.text = est }
+            runOnUiThread { tvBat.text = est; val tc = Regex("\(([0-9.]+)C\)").find(est)?.groupValues?.get(1)?.toFloatOrNull() ?: 25f; tvBat.setTextColor(when { blv in 1..12 || tc >= 42f -> Color.parseColor("#F87171"); blv in 13..20 || tc >= 38f -> Color.parseColor("#FBBF24"); else -> Color.parseColor("#A3E635") }) }
         }.start()
     }
     private fun renderSlots() {
@@ -153,7 +153,8 @@ class MainActivity : AppCompatActivity() {
             getSharedPreferences("ulite_prefs", MODE_PRIVATE).edit().putString("slot_$idx", apps[pos].activityInfo.packageName).apply()
             dlg.dismiss(); activateUltra()
         }
-        fun reloadList(clear: Boolean) { if (clear) { lbls.clear(); icons.clear() }; Thread { val fresh = packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL).filter { it.activityInfo.packageName != packageName }.sortedBy { lbls.getOrPut(it.activityInfo.packageName) { it.loadLabel(packageManager).toString() }.lowercase() }; cachedApps = fresh; runOnUiThread { if (dlg.isShowing) { apps = fresh; (gv.adapter as? BaseAdapter)?.notifyDataSetChanged() } } }.start() }; btnRef.setOnClickListener { it.animate().rotationBy(360f).setDuration(400).start(); reloadList(true) }; dlg.show(); reloadList(false)
+        gv.setOnItemLongClickListener { _, _, pos, _ -> val ri = apps[pos].activityInfo; val pkg = ri.packageName; val nm = lbls[pkg] ?: pkg; val isSys = (ri.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0; val opts = mutableListOf("Abrir sin fijar", "Informacion de la app", "Suspender / Congelar"); if (!isSys) opts.add("Desinstalar"); AlertDialog.Builder(this).setTitle(nm).setItems(opts.toTypedArray()) { _, w -> when (opts[w]) { "Abrir sin fijar" -> { dlg.dismiss(); Thread { PowerEngine.ensurePkgReady(this, pkg); runOnUiThread { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } } }.start() }; "Informacion de la app" -> startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg"))); "Suspender / Congelar" -> { runCatching { packageManager.setApplicationEnabledSetting(pkg, PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER, 0) }; reloadList(true); Toast.makeText(this, "$nm suspendida", Toast.LENGTH_SHORT).show() }; "Desinstalar" -> { dlg.dismiss(); startActivity(Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:$pkg"))) } } }.show(); true }
+        fun reloadList(clear: Boolean) { if (clear) { lbls.clear(); icons.clear() }; Thread { val fresh = packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL).filter { it.activityInfo.packageName != packageName }.sortedBy { lbls.getOrPut(it.activityInfo.packageName) { it.loadLabel(packageManager).toString() }.lowercase() }; cachedApps = fresh; runOnUiThread { if (dlg.isShowing) { apps = fresh; (gv.adapter as? BaseAdapter)?.notifyDataSetChanged() } } }.start() }; btnRef.setOnClickListener { v -> if (!v.isEnabled) return@setOnClickListener; v.isEnabled = false; val h = android.os.Handler(android.os.Looper.getMainLooper()); for (i in 1..12) h.postDelayed({ v.rotation = (v.rotation + 30f) % 360f }, i * 25L); h.postDelayed({ v.isEnabled = true; Toast.makeText(this, "Lista de apps actualizada", Toast.LENGTH_SHORT).show() }, 320L); reloadList(true) }; dlg.show(); reloadList(false)
     }
 
     private fun getAllowedPackages(): Set<String> {
