@@ -53,11 +53,11 @@ class MainActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.btnSettings).setOnClickListener { openUliteSettings() }
         findViewById<ImageButton>(R.id.btnOptimize).setOnClickListener { v -> if (!v.isEnabled) return@setOnClickListener; v.isEnabled = false; Toast.makeText(this, "Limpiando RAM...", Toast.LENGTH_SHORT).show(); val h = android.os.Handler(android.os.Looper.getMainLooper()); for (i in 1..12) h.postDelayed({ v.rotation = (v.rotation + 30f) % 360f }, i * 25L); val a = getAllowedPackages(); Thread { val msg = PowerEngine.optimizeDevice(this, a); runOnUiThread { v.isEnabled = true; updateHeader(); Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() } }.start() }
         findViewById<ImageButton>(R.id.btnOptimize).setOnLongClickListener { OptimizerDialog.show(this, getAllowedPackages()) { updateHeader() }; true }
-        findViewById<Button>(R.id.btnToggleMono).setOnClickListener {
+        findViewById<TextView>(R.id.btnToggleMono).setOnClickListener {
             isMono = !isMono
             PowerEngine.toggleMono(this, isMono)?.let { showAudit(it) }
         }
-        findViewById<Button>(R.id.btnExitUltra).setOnClickListener { exitUltraMode() }
+        findViewById<TextView>(R.id.btnExitUltra).setOnClickListener { exitUltraMode() }
         runCatching { registerReceiver(screenOffRx, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF)) }
         preloadApps()
         activateUltra()
