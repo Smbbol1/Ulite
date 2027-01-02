@@ -43,6 +43,7 @@ class MainActivity : AppCompatActivity() {
         grid = findViewById(R.id.gridApps)
         appsDrawer = findViewById(R.id.appsDrawer)
         findViewById<Button>(R.id.btnCloseDrawer).setOnClickListener { toggleAppsDrawer(false) }
+        findViewById<Button>(R.id.btnAddSlot).setOnClickListener { val pr = getSharedPreferences("ulite_prefs", MODE_PRIVATE); val c = pr.getInt("slot_count", 10); if (c < 20) { pr.edit().putInt("slot_count", c + 1).apply(); renderSlots() } else Toast.makeText(this, "Maximo 20 aplicaciones", Toast.LENGTH_SHORT).show() }
         tvClock = findViewById(R.id.tvClock)
         tvBat = findViewById(R.id.tvBatteryEstimate); tvBat.setOnClickListener { OptimizerDialog.show(this, getAllowedPackages()) { updateHeader() } }
         banner = findViewById(R.id.bannerAudit)
@@ -92,18 +93,18 @@ class MainActivity : AppCompatActivity() {
     private fun renderSlots() {
         grid.removeAllViews()
         val prefs = getSharedPreferences("ulite_prefs", MODE_PRIVATE)
-        for (idx in 0 until 10) {
+        val total = prefs.getInt("slot_count", 10).coerceIn(1, 20)
+        for (idx in 0 until total) {
             val pkg = prefs.getString("slot_$idx", null)
             val card = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(24, 12, 24, 12)
-                setBackgroundResource(R.drawable.bg_slot_circle)
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(4, 10, 4, 10)
                 layoutParams = GridLayout.LayoutParams().apply {
-                    width = 0; height = 0
-                    columnSpec = GridLayout.spec(idx % 2, 1f)
-                    rowSpec = GridLayout.spec(idx / 2, 1f)
-                    setMargins(10, 10, 10, 10)
+                    width = 0; height = GridLayout.LayoutParams.WRAP_CONTENT
+                    columnSpec = GridLayout.spec(idx % 5, 1f)
+                    rowSpec = GridLayout.spec(idx / 5)
+                    setMargins(4, 8, 4, 8)
                 }
             }
             populateCard(card, idx, pkg)
@@ -112,17 +113,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun populateCard(card: LinearLayout, idx: Int, pkg: String?) {
-        val label = TextView(this).apply { setTextColor(Color.WHITE); gravity = Gravity.CENTER_VERTICAL; setPadding(20, 0, 0, 0) }
+        val label = TextView(this).apply { setTextColor(Color.WHITE); gravity = Gravity.CENTER; textSize = 11f; maxLines = 2; setPadding(2, 8, 2, 0); setShadowLayer(3f, 0f, 1f, Color.BLACK) }
         if (pkg == null) {
-            label.text = "+"; label.textSize = 26f; label.alpha = 0.45f; label.gravity = Gravity.CENTER
-            card.addView(label, LinearLayout.LayoutParams(-1, -1)); card.setOnClickListener { pickAppForSlot(idx) }
+            val plusBox = TextView(this).apply { text = "+"; textSize = 24f; setTextColor(Color.WHITE); alpha = 0.55f; gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_slot_circle) }
+            card.addView(plusBox, LinearLayout.LayoutParams(112, 112))
+            label.text = " "; card.addView(label)
+            card.setOnClickListener { pickAppForSlot(idx) }
         } else {
             try {
                 val info = packageManager.getApplicationInfo(pkg, 0)
                 val iv = ImageView(this).apply { setImageDrawable(packageManager.getApplicationIcon(info)) }
-                card.addView(iv, LinearLayout.LayoutParams(92, 92))
-                label.text = packageManager.getApplicationLabel(info); label.textSize = 14f; label.maxLines = 1
-                card.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
+                card.addView(iv, LinearLayout.LayoutParams(112, 112))
+                label.text = packageManager.getApplicationLabel(info)
+                card.addView(label)
                 card.setOnClickListener { val i = packageManager.getLaunchIntentForPackage(pkg); if (i != null) startActivity(i) else Thread { PowerEngine.ensurePkgReady(this, pkg); runOnUiThread { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } ?: showAudit("No se pudo abrir: $pkg") } }.start() }
                 card.setOnLongClickListener { getSharedPreferences("ulite_prefs", MODE_PRIVATE).edit().remove("slot_$idx").apply(); activateUltra(); true }
             } catch (e: Exception) { showAudit("App no disponible: $pkg") }
@@ -193,7 +196,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun getAllowedPackages(): Set<String> {
         val prefs = getSharedPreferences("ulite_prefs", MODE_PRIVATE)
-        return (0 until 10).mapNotNull { prefs.getString("slot_$it", null) }.toSet()
+        return (0 until 20).mapNotNull { prefs.getString("slot_$it", null) }.toSet()
     }
 
     private fun showAudit(msg: String) { banner.visibility = View.VISIBLE; tvAudit.text = msg }
