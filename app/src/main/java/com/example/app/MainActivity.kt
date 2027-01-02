@@ -82,7 +82,7 @@ class MainActivity : AppCompatActivity() {
             val est = PowerEngine.getBatteryEstimate(this)
         val bLv = registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, 100) ?: 100
         if (bLv in 1..10 && !isMono) { isMono = true; PowerEngine.toggleMono(this, true); runCatching { android.provider.Settings.System.putInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE, 0); android.provider.Settings.System.putInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS, 38) } }
-            val blv = registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1; runOnUiThread { tvBat.text = est; val tc = Regex("""\(([0-9.]+)C\)""").find(est)?.groupValues?.get(1)?.toFloatOrNull() ?: 25f; tvBat.setTextColor(when { blv in 1..12 || tc >= 42f -> Color.parseColor("#F87171"); blv in 13..20 || tc >= 38f -> Color.parseColor("#FBBF24"); else -> Color.parseColor("#A3E635") }) }) }
+            val blv = registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1; runOnUiThread { tvBat.text = est; val tc = Regex("""\(([0-9.]+)C\)""").find(est)?.groupValues?.get(1)?.toFloatOrNull() ?: 25f; tvBat.setTextColor(when { blv in 1..12 || tc >= 42f -> Color.parseColor("#F87171"); blv in 13..20 || tc >= 38f -> Color.parseColor("#FBBF24"); else -> Color.parseColor("#A3E635") }) } }
         }.start()
     }
     private fun renderSlots() {
