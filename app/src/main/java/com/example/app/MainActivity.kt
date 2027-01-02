@@ -258,4 +258,4 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() { runCatching { unregisterReceiver(screenOffRx) }; super.onDestroy() }
-}
+
