@@ -128,9 +128,27 @@ class MainActivity : AppCompatActivity() {
                 label.text = packageManager.getApplicationLabel(info)
                 card.addView(label)
                 card.setOnClickListener { val i = packageManager.getLaunchIntentForPackage(pkg); if (i != null) startActivity(i) else Thread { PowerEngine.ensurePkgReady(this, pkg); runOnUiThread { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } ?: showAudit("No se pudo abrir: $pkg") } }.start() }
-                card.setOnLongClickListener { getSharedPreferences("ulite_prefs", MODE_PRIVATE).edit().remove("slot_$idx").apply(); activateUltra(); true }
+                card.setOnLongClickListener { showAppMenu(pkg, idx); true }
             } catch (e: Exception) { showAudit("App no disponible: $pkg") }
         }
+    }
+
+    private fun showAppMenu(pkg: String, slotIdx: Int?) {
+        val info = runCatching { packageManager.getApplicationInfo(pkg, 0) }.getOrNull() ?: return
+        val nm = packageManager.getApplicationLabel(info).toString()
+        val isSys = (info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(44, 40, 44, 32); background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.parseColor("#1A1A1A")); cornerRadius = 44f; setStroke(2, Color.parseColor("#333333")) } }
+        val hdr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 24) }
+        hdr.addView(ImageView(this).apply { setImageDrawable(packageManager.getApplicationIcon(info)) }, LinearLayout.LayoutParams(76, 76))
+        hdr.addView(TextView(this).apply { text = nm; setTextColor(Color.WHITE); textSize = 18f; setTypeface(null, android.graphics.Typeface.BOLD); setPadding(24, 0, 0, 0) })
+        box.addView(hdr)
+        box.addView(View(this).apply { setBackgroundColor(Color.parseColor("#2C2C2C")) }, LinearLayout.LayoutParams(-1, 2))
+        val dlg = AlertDialog.Builder(this).setView(box).create()
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        val opts = mutableListOf(if (slotIdx != null) "Eliminar" else "Abrir sin fijar", "Informacion de la app", "Suspender / Congelar")
+        if (!isSys) opts.add("Desinstalar")
+        opts.forEach { op -> box.addView(TextView(this).apply { text = op; textSize = 15f; setTextColor(if (op == "Eliminar" || op == "Desinstalar") Color.parseColor("#FF7A7A") else Color.parseColor("#EEEEEE")); setPadding(8, 30, 8, 30); setOnClickListener { dlg.dismiss(); when (op) { "Eliminar" -> { getSharedPreferences("ulite_prefs", MODE_PRIVATE).edit().remove("slot_$slotIdx").apply(); activateUltra() }; "Abrir sin fijar" -> Thread { PowerEngine.ensurePkgReady(this@MainActivity, pkg); runOnUiThread { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } } }.start(); "Informacion de la app" -> startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg"))); "Suspender / Congelar" -> { runCatching { packageManager.setApplicationEnabledSetting(pkg, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER, 0) }; Toast.makeText(this@MainActivity, "$nm suspendida", Toast.LENGTH_SHORT).show() }; "Desinstalar" -> startActivity(Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:$pkg"))) } } }) }
+        dlg.show()
     }
 
     private fun pickAppForSlot(idx: Int) {
