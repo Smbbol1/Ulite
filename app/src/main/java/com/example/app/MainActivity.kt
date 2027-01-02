@@ -132,17 +132,17 @@ class MainActivity : AppCompatActivity() {
         val icons = cachedIcons
         var apps = cachedApps ?: emptyList()
         val gv = GridView(this).apply { numColumns = 8; setPadding(8, 12, 8, 12); verticalSpacing = 12; horizontalSpacing = 6 }
-        val hdr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(44, 28, 28, 12) }; hdr.addView(TextView(this).apply { text = "Elige aplicacion (${idx + 1}/10)"; textSize = 18f; setTextColor(Color.WHITE); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }); val btnRef = ImageButton(this).apply { setImageResource(R.drawable.ic_refresh); setBackgroundColor(Color.TRANSPARENT); setPadding(16, 16, 16, 16); contentDescription = "Actualizar" }; hdr.addView(btnRef); val dlg = AlertDialog.Builder(this).setCustomTitle(hdr).setView(gv).create()
+        val hdr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(44, 28, 28, 12) }
+        hdr.addView(TextView(this).apply { text = "Elige aplicacion (${idx + 1}/10)"; textSize = 18f; setTextColor(Color.WHITE); layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+        val btnRef = ImageButton(this).apply { setImageResource(R.drawable.ic_refresh); setBackgroundColor(Color.TRANSPARENT); setPadding(16, 16, 16, 16); contentDescription = "Actualizar" }
+        hdr.addView(btnRef)
+        val dlg = AlertDialog.Builder(this).setCustomTitle(hdr).setView(gv).create()
         gv.adapter = object : BaseAdapter() {
             override fun getCount() = apps.size
             override fun getItem(pos: Int) = apps[pos]
             override fun getItemId(pos: Int) = pos.toLong()
             override fun getView(pos: Int, cv: View?, parent: android.view.ViewGroup): View {
-                val box = (cv as? LinearLayout) ?: LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(2, 4, 2, 4)
-                    addView(ImageView(this@MainActivity).apply { layoutParams = LinearLayout.LayoutParams(64, 64) })
-                    addView(TextView(this@MainActivity).apply { setTextColor(Color.WHITE); textSize = 9f; maxLines = 1; gravity = Gravity.CENTER })
-                }
+                val box = (cv as? LinearLayout) ?: LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(2, 4, 2, 4); addView(ImageView(this@MainActivity).apply { layoutParams = LinearLayout.LayoutParams(64, 64) }); addView(TextView(this@MainActivity).apply { setTextColor(Color.WHITE); textSize = 9f; maxLines = 1; gravity = Gravity.CENTER }) }
                 val pkg = apps[pos].activityInfo.packageName
                 (box.getChildAt(0) as ImageView).setImageDrawable(icons.getOrPut(pkg) { apps[pos].loadIcon(packageManager) })
                 (box.getChildAt(1) as TextView).text = lbls[pkg] ?: pkg
@@ -153,10 +153,40 @@ class MainActivity : AppCompatActivity() {
             getSharedPreferences("ulite_prefs", MODE_PRIVATE).edit().putString("slot_$idx", apps[pos].activityInfo.packageName).apply()
             dlg.dismiss(); activateUltra()
         }
-        gv.setOnItemLongClickListener { _, _, pos, _ -> val ri = apps[pos].activityInfo; val pkg = ri.packageName; val nm = lbls[pkg] ?: pkg; val isSys = (ri.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0; val opts = mutableListOf("Abrir sin fijar", "Informacion de la app", "Suspender / Congelar"); if (!isSys) opts.add("Desinstalar"); AlertDialog.Builder(this).setTitle(nm).setItems(opts.toTypedArray()) { _, w -> when (opts[w]) { "Abrir sin fijar" -> { dlg.dismiss(); Thread { PowerEngine.ensurePkgReady(this, pkg); runOnUiThread { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } } }.start() }; "Informacion de la app" -> startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg"))); "Suspender / Congelar" -> { runCatching { packageManager.setApplicationEnabledSetting(pkg, PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER, 0) }; btnRef.performClick(); Toast.makeText(this, "$nm suspendida", Toast.LENGTH_SHORT).show() }; "Desinstalar" -> { dlg.dismiss(); startActivity(Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:$pkg"))) } } }.show(); true }
-        fun reloadList(clear: Boolean) { if (clear) { lbls.clear(); icons.clear() }; Thread { val fresh = packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL).filter { it.activityInfo.packageName != packageName }.sortedBy { lbls.getOrPut(it.activityInfo.packageName) { it.loadLabel(packageManager).toString() }.lowercase() }; cachedApps = fresh; runOnUiThread { if (dlg.isShowing) { apps = fresh; (gv.adapter as? BaseAdapter)?.notifyDataSetChanged() } } }.start() }; btnRef.setOnClickListener { v -> if (!v.isEnabled) return@setOnClickListener; v.isEnabled = false; val h = android.os.Handler(android.os.Looper.getMainLooper()); for (i in 1..12) h.postDelayed({ v.rotation = (v.rotation + 30f) % 360f }, i * 25L); h.postDelayed({ v.isEnabled = true; Toast.makeText(this, "Lista de apps actualizada", Toast.LENGTH_SHORT).show() }, 320L); reloadList(true) }; dlg.show(); reloadList(false)
+        fun reloadList(clear: Boolean) {
+            if (clear) { lbls.clear(); icons.clear() }
+            Thread {
+                val fresh = packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL).filter { it.activityInfo.packageName != packageName }.sortedBy { lbls.getOrPut(it.activityInfo.packageName) { it.loadLabel(packageManager).toString() }.lowercase() }
+                cachedApps = fresh
+                runOnUiThread { apps = fresh; if (dlg.isShowing) (gv.adapter as BaseAdapter).notifyDataSetChanged() }
+            }.start()
+        }
+        gv.setOnItemLongClickListener { _, _, pos, _ ->
+            val ri = apps[pos].activityInfo; val pkg = ri.packageName; val nm = lbls[pkg] ?: pkg
+            val isSys = (ri.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+            val opts = mutableListOf("Abrir sin fijar", "Informacion de la app", "Suspender / Congelar")
+            if (!isSys) opts.add("Desinstalar")
+            AlertDialog.Builder(this).setTitle(nm).setItems(opts.toTypedArray()) { _, w ->
+                when (opts[w]) {
+                    "Abrir sin fijar" -> { dlg.dismiss(); Thread { PowerEngine.ensurePkgReady(this, pkg); runOnUiThread { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } } }.start() }
+                    "Informacion de la app" -> startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg")))
+                    "Suspender / Congelar" -> { runCatching { packageManager.setApplicationEnabledSetting(pkg, PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER, 0) }; reloadList(true); Toast.makeText(this, "$nm suspendida", Toast.LENGTH_SHORT).show() }
+                    "Desinstalar" -> { dlg.dismiss(); startActivity(Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:$pkg"))) }
+                }
+            }.show()
+            true
+        }
+        btnRef.setOnClickListener { v ->
+            if (!v.isEnabled) return@setOnClickListener
+            v.isEnabled = false
+            val h = android.os.Handler(android.os.Looper.getMainLooper())
+            for (i in 1..12) h.postDelayed({ v.rotation = (v.rotation + 30f) % 360f }, i * 25L)
+            h.postDelayed({ v.isEnabled = true; Toast.makeText(this, "Lista de apps actualizada", Toast.LENGTH_SHORT).show() }, 320L)
+            reloadList(true)
+        }
+        dlg.show()
+        reloadList(false)
     }
-}
 
     private fun getAllowedPackages(): Set<String> {
         val prefs = getSharedPreferences("ulite_prefs", MODE_PRIVATE)
