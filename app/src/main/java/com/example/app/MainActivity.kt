@@ -46,7 +46,7 @@ class MainActivity : AppCompatActivity() {
         tvAudit = findViewById(R.id.tvAuditMsg)
         findViewById<Button>(R.id.btnCopyAudit).setOnClickListener { copyAuditError() }
         findViewById<ImageButton>(R.id.btnSettings).setOnClickListener { openUliteSettings() }
-        findViewById<ImageButton>(R.id.btnOptimize).setOnClickListener { it.animate().rotationBy(360f).setDuration(450).start(); val a = getAllowedPackages(); Thread { val msg = PowerEngine.optimizeDevice(this, a); runOnUiThread { updateHeader(); Toast.makeText(this, msg, Toast.LENGTH_LONG).show() } }.start() }
+        findViewById<ImageButton>(R.id.btnOptimize).setOnClickListener { v -> if (!v.isEnabled) return@setOnClickListener; v.isEnabled = false; Toast.makeText(this, "Limpiando RAM...", Toast.LENGTH_SHORT).show(); val h = android.os.Handler(android.os.Looper.getMainLooper()); for (i in 1..12) h.postDelayed({ v.rotation = (v.rotation + 30f) % 360f }, i * 25L); val a = getAllowedPackages(); Thread { val msg = PowerEngine.optimizeDevice(this, a); runOnUiThread { v.isEnabled = true; updateHeader(); Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() } }.start() }
         findViewById<ImageButton>(R.id.btnOptimize).setOnLongClickListener { OptimizerDialog.show(this, getAllowedPackages()) { updateHeader() }; true }
         findViewById<Button>(R.id.btnToggleMono).setOnClickListener {
             isMono = !isMono
@@ -108,7 +108,7 @@ class MainActivity : AppCompatActivity() {
     private fun populateCard(card: LinearLayout, idx: Int, pkg: String?) {
         val label = TextView(this).apply { setTextColor(Color.WHITE); gravity = Gravity.CENTER }
         if (pkg == null) {
-            label.text = "+"; label.textSize = 24f; label.setBackgroundResource(R.drawable.bg_slot_circle); card.addView(label, LinearLayout.LayoutParams(72, 72))
+            label.text = "+"; label.textSize = 24f; label.alpha = 0.35f; card.addView(label, LinearLayout.LayoutParams(72, 72))
             card.setOnClickListener { pickAppForSlot(idx) }
         } else {
             try {

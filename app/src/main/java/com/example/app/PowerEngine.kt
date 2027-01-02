@@ -9,6 +9,8 @@ import android.provider.Settings
 import kotlin.math.abs
 
 object PowerEngine {
+    fun getIgnored(ctx: Context): Set<String> = ctx.getSharedPreferences("ulite_prefs", Context.MODE_PRIVATE).getStringSet("ignored_pkgs", emptySet()) ?: emptySet()
+    fun ignoreAndEnable(ctx: Context, pkg: String) { val pr = ctx.getSharedPreferences("ulite_prefs", Context.MODE_PRIVATE); pr.edit().putStringSet("ignored_pkgs", getIgnored(ctx) + pkg).apply(); ensurePkgReady(ctx, pkg) }
     private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
     fun ensurePkgReady(ctx: Context, pkg: String) { val pm = ctx.packageManager; runCatching { pm.setApplicationEnabledSetting(pkg, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, 0) }; runCatching { val m = pm.javaClass.methods.first { it.name == "setPackagesSuspended" && it.parameterTypes.size == 5 }; m.invoke(pm, arrayOf(pkg), false, null, null, null) }; if (hasSu()) runCatching { ProcessBuilder("su", "-c", "pm unsuspend $pkg; pm enable $pkg").start().waitFor() } }
     fun getBatteryEstimate(ctx: Context): String {
@@ -91,26 +93,7 @@ object PowerEngine {
         return suspendOthers(ctx, emptySet(), false)
     }
 
-    fun optimizeDevice(ctx: Context, allowed: Set<String>): String {
-        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        val pm = ctx.packageManager
-        val mi1 = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
-        val core = setOf(ctx.packageName, "android", "com.android.systemui", "com.android.settings", "com.android.phone", "com.google.android.gms") + allowed
-        val fs = runCatching { am.javaClass.getMethod("forceStopPackage", String::class.java) }.getOrNull()
-        val dc = pm.javaClass.methods.firstOrNull { it.name == "deleteApplicationCacheFiles" }
-        pm.getInstalledApplications(0).map { it.packageName }.filter { it !in core }.forEach { pkg ->
-            runCatching { am.killBackgroundProcesses(pkg) }
-            runCatching { fs?.invoke(am, pkg) }
-            runCatching { dc?.invoke(pm, pkg, null) }
-        }
-        runCatching { pm.javaClass.methods.firstOrNull { it.name == "freeStorageAndNotify" }?.let { m -> if (m.parameterTypes.size == 2) m.invoke(pm, Long.MAX_VALUE, null) else m.invoke(pm, null, Long.MAX_VALUE, 0, null) } }
-        runCatching { Runtime.getRuntime().exec(arrayOf("sh", "-c", "cmd deviceidle force-idle; am send-trim-memory --user 0 ALL BACKGROUND")).waitFor() }
-        System.gc()
-        val mi2 = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
-        val freed = ((mi2.availMem - mi1.availMem) / 1048576L).coerceAtLeast(0L)
-        val pct = ((mi2.availMem * 100) / mi2.totalMem.coerceAtLeast(1L)).toInt()
-        return "Turbo: +${freed} MB RAM (${pct}% libre) | Cache y Doze OK"
-    }
+    fun optimizeDevice(ctx: Context, allowed: Set<String>): String { val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager; val pm = ctx.packageManager; val mi1 = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }; val core = setOf(ctx.packageName, "android", "com.android.systemui", "com.android.settings", "com.android.phone", "com.google.android.gms") + allowed + getIgnored(ctx); val fs = runCatching { am.javaClass.getMethod("forceStopPackage", String::class.java) }.getOrNull(); val dc = pm.javaClass.methods.firstOrNull { it.name == "deleteApplicationCacheFiles" }; val running = am.runningAppProcesses?.flatMap { it.pkgList.toList() }?.distinct()?.filter { it !in core } ?: emptyList(); running.forEach { pkg -> runCatching { am.killBackgroundProcesses(pkg) }; runCatching { fs?.invoke(am, pkg) }; runCatching { dc?.invoke(pm, pkg, null) } }; runCatching { pm.javaClass.methods.firstOrNull { it.name == "freeStorageAndNotify" }?.let { m -> if (m.parameterTypes.size == 2) m.invoke(pm, Long.MAX_VALUE, null) else m.invoke(pm, null, Long.MAX_VALUE, 0, null) } }; runCatching { Runtime.getRuntime().exec(arrayOf("sh", "-c", "cmd deviceidle force-idle; am send-trim-memory --user 0 ALL BACKGROUND")) }; val mi2 = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }; val freed = ((mi2.availMem - mi1.availMem) / 1048576L).coerceAtLeast(0L); val pct = ((mi2.availMem * 100) / mi2.totalMem.coerceAtLeast(1L)).toInt(); return "Turbo: +${freed} MB RAM (${pct}% libre) | Cache y Doze OK" }
 
     private fun hasSu(): Boolean = listOf("/system/bin/su", "/system/xbin/su", "/sbin/su").any { java.io.File(it).exists() }
 

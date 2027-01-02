@@ -46,13 +46,11 @@ object OptimizerDialog {
             } else if (idx == 1) {
                 val dis = pm.getInstalledApplications(0).filter { !it.enabled && it.packageName != ctx.packageName }
                 pane.addView(TextView(ctx).apply { text = "Apps deshabilitadas (${dis.size}):"; setTextColor(Color.parseColor("#4ADE80")); textSize = 13f })
-                dis.take(15).forEach { ai ->
-                    pane.addView(Button(ctx).apply { text = "Reactivar: ${ai.loadLabel(pm)}"; textSize = 11f; setOnClickListener { runCatching { pm.setApplicationEnabledSetting(ai.packageName, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, 0) }; drawTab(1) } })
-                }
+                val ign = PowerEngine.getIgnored(ctx); dis.take(15).forEach { ai -> val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }; row.addView(Button(ctx).apply { text = "Reactivar: ${ai.loadLabel(pm)}"; textSize = 11f; layoutParams = LinearLayout.LayoutParams(0, -2, 1f); setOnClickListener { Thread { PowerEngine.ensurePkgReady(ctx, ai.packageName); android.os.Handler(android.os.Looper.getMainLooper()).post { drawTab(1); onRefresh() } }.start() } }); row.addView(CheckBox(ctx).apply { text = "Ignorar"; setTextColor(Color.WHITE); textSize = 11f; isChecked = ai.packageName in ign; setOnCheckedChangeListener { _, chk -> if (chk) Thread { PowerEngine.ignoreAndEnable(ctx, ai.packageName); android.os.Handler(android.os.Looper.getMainLooper()).post { drawTab(1); onRefresh() } }.start() } }); pane.addView(row) }
                 val usm = ctx.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
                 val now = System.currentTimeMillis()
                 val used = usm.queryUsageStats(UsageStatsManager.INTERVAL_MONTHLY, now - 2592000000L, now).filter { it.totalTimeInForeground > 60000L }.map { it.packageName }.toSet()
-                val unused = pm.getInstalledApplications(0).filter { it.enabled && (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 && it.packageName !in used && it.packageName !in allowed && it.packageName != ctx.packageName }
+                val unused = pm.getInstalledApplications(0).filter { it.enabled && (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0 && it.packageName !in used && it.packageName !in allowed && it.packageName !in ign && it.packageName != ctx.packageName }
                 pane.addView(TextView(ctx).apply { text = "\nApps sin usar 30d (${unused.size}):"; setTextColor(Color.parseColor("#FBBF24")); textSize = 13f })
                 unused.take(12).forEach { ai ->
                     pane.addView(Button(ctx).apply { text = "Congelar: ${ai.loadLabel(pm)}"; textSize = 11f; setOnClickListener { runCatching { pm.setApplicationEnabledSetting(ai.packageName, PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER, 0) }; drawTab(1) } })
