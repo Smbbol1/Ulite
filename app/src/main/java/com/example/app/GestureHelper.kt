@@ -8,10 +8,10 @@ import android.provider.Settings
 import android.widget.*
 
 object GestureHelper {
-    val actions = arrayOf("Ninguna", "Bajar notificaciones", "Ajustes rapidos", "Panel de volumen", "Subir brillo", "Bajar brillo", "Alternar B/N", "Apagar / Bloquear pantalla", "Ajustes Android")
+    val actions = arrayOf("Ninguna", "Bajar notificaciones", "Ajustes rapidos", "Panel de volumen", "Subir brillo", "Bajar brillo", "Alternar B/N", "Apagar / Bloquear pantalla", "Ajustes Android", "Abrir cajon de aplicaciones")
     private val keys = arrayOf("gest_down", "gest_up", "gest_left", "gest_right", "gest_tap2", "gest_tap3", "gest_hold")
     private val labels = arrayOf("Deslizar abajo", "Deslizar arriba", "Deslizar izquierda", "Deslizar derecha", "2 clics (Doble toque)", "3 clics (Triple toque)", "Mantener presionado")
-    private val defs = intArrayOf(1, 3, 6, 7, 7, 6, 2)
+    private val defs = intArrayOf(1, 9, 6, 7, 7, 6, 2)
     fun getAction(ctx: Context, dir: Int): Int = ctx.getSharedPreferences("ulite_prefs", Context.MODE_PRIVATE).getInt(keys[dir], defs[dir])
 
     fun showConfigDialog(ctx: Context, onNeedLockAdmin: () -> Unit) {

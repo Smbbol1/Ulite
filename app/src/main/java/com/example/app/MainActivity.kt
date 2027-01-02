@@ -27,6 +27,7 @@ class MainActivity : AppCompatActivity() {
     }
     private val screenOffRx = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context?, i: android.content.Intent?) { if (getSharedPreferences("ulite_prefs", MODE_PRIVATE).getBoolean("auto_clean_off", true)) Thread { runCatching { PowerEngine.smartScreenOffClean(this@MainActivity, getAllowedPackages()) } }.start() } }
     private lateinit var grid: GridLayout
+    private lateinit var appsDrawer: LinearLayout
     private lateinit var tvClock: TextView
     private lateinit var tvBat: TextView
     private lateinit var banner: LinearLayout
@@ -40,6 +41,8 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         grid = findViewById(R.id.gridApps)
+        appsDrawer = findViewById(R.id.appsDrawer)
+        findViewById<Button>(R.id.btnCloseDrawer).setOnClickListener { toggleAppsDrawer(false) }
         tvClock = findViewById(R.id.tvClock)
         tvBat = findViewById(R.id.tvBatteryEstimate); tvBat.setOnClickListener { OptimizerDialog.show(this, getAllowedPackages()) { updateHeader() } }
         banner = findViewById(R.id.bannerAudit)
@@ -92,41 +95,40 @@ class MainActivity : AppCompatActivity() {
         for (idx in 0 until 10) {
             val pkg = prefs.getString("slot_$idx", null)
             val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(4, 6, 4, 6)
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(24, 12, 24, 12)
+                setBackgroundResource(R.drawable.bg_slot_circle)
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0; height = 0
-                    columnSpec = GridLayout.spec(idx % 5, 1f)
-                    rowSpec = GridLayout.spec(idx / 5, 1f)
-                    setMargins(4, 4, 4, 4)
+                    columnSpec = GridLayout.spec(idx % 2, 1f)
+                    rowSpec = GridLayout.spec(idx / 2, 1f)
+                    setMargins(10, 10, 10, 10)
                 }
             }
             populateCard(card, idx, pkg)
             grid.addView(card)
         }
     }
+
     private fun populateCard(card: LinearLayout, idx: Int, pkg: String?) {
-        val label = TextView(this).apply { setTextColor(Color.WHITE); gravity = Gravity.CENTER }
+        val label = TextView(this).apply { setTextColor(Color.WHITE); gravity = Gravity.CENTER_VERTICAL; setPadding(20, 0, 0, 0) }
         if (pkg == null) {
-            label.text = "+"; label.textSize = 24f; label.alpha = 0.35f; card.addView(label, LinearLayout.LayoutParams(72, 72))
-            card.setOnClickListener { pickAppForSlot(idx) }
+            label.text = "+"; label.textSize = 26f; label.alpha = 0.45f; label.gravity = Gravity.CENTER
+            card.addView(label, LinearLayout.LayoutParams(-1, -1)); card.setOnClickListener { pickAppForSlot(idx) }
         } else {
             try {
                 val info = packageManager.getApplicationInfo(pkg, 0)
                 val iv = ImageView(this).apply { setImageDrawable(packageManager.getApplicationIcon(info)) }
-                card.addView(iv, LinearLayout.LayoutParams(72, 72))
-                label.text = packageManager.getApplicationLabel(info)
-                label.textSize = 10f; label.maxLines = 1
-                card.addView(label)
+                card.addView(iv, LinearLayout.LayoutParams(92, 92))
+                label.text = packageManager.getApplicationLabel(info); label.textSize = 14f; label.maxLines = 1
+                card.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
                 card.setOnClickListener { val i = packageManager.getLaunchIntentForPackage(pkg); if (i != null) startActivity(i) else Thread { PowerEngine.ensurePkgReady(this, pkg); runOnUiThread { packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } ?: showAudit("No se pudo abrir: $pkg") } }.start() }
-                card.setOnLongClickListener {
-                    getSharedPreferences("ulite_prefs", MODE_PRIVATE).edit().remove("slot_$idx").apply()
-                    activateUltra(); true
-                }
+                card.setOnLongClickListener { getSharedPreferences("ulite_prefs", MODE_PRIVATE).edit().remove("slot_$idx").apply(); activateUltra(); true }
             } catch (e: Exception) { showAudit("App no disponible: $pkg") }
         }
     }
+
     private fun pickAppForSlot(idx: Int) {
         val intent = Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
         val lbls = cachedLbls
@@ -214,8 +216,13 @@ class MainActivity : AppCompatActivity() {
             private var taps = 0; private var lastTap = 0L
             private val h = android.os.Handler(android.os.Looper.getMainLooper())
             private val tapRun = Runnable { val c = taps; taps = 0; if (c == 2) fireG(4) else if (c >= 3) fireG(5) }
-            private fun fireG(d: Int): Boolean { val a = GestureHelper.getAction(this@MainActivity, d); if (a == 0) return false; GestureHelper.runAction(this@MainActivity, a, { isMono = !isMono; PowerEngine.toggleMono(this@MainActivity, isMono)?.let { showAudit(it) } }, { lockScreenNow() }); return true }
-            override fun onSingleTapUp(e: android.view.MotionEvent): Boolean { val now = android.os.SystemClock.uptimeMillis(); taps = if (now - lastTap < 340) taps + 1 else 1; lastTap = now; h.removeCallbacks(tapRun); if (taps == 2 && GestureHelper.getAction(this@MainActivity, 5) == 0) { taps = 0; return fireG(4) }; if (taps >= 3) { taps = 0; return fireG(5) }; if (taps == 2) h.postDelayed(tapRun, 230L); return false }
+            private fun fireG(d: Int): Boolean {
+            if (appsDrawer.visibility == View.VISIBLE) { if (d == 0) toggleAppsDrawer(false); return true }
+            val a = GestureHelper.getAction(this@MainActivity, d); if (a == 0) return false
+            if (a == 9) { toggleAppsDrawer(true); return true }
+            GestureHelper.runAction(this@MainActivity, a, { isMono = !isMono; PowerEngine.toggleMono(this@MainActivity, isMono)?.let { showAudit(it) } }, { lockScreenNow() }); return true
+        }
+        override fun onSingleTapUp(e: android.view.MotionEvent): Boolean { val now = android.os.SystemClock.uptimeMillis(); taps = if (now - lastTap < 340) taps + 1 else 1; lastTap = now; h.removeCallbacks(tapRun); if (taps == 2 && GestureHelper.getAction(this@MainActivity, 5) == 0) { taps = 0; return fireG(4) }; if (taps >= 3) { taps = 0; return fireG(5) }; if (taps == 2) h.postDelayed(tapRun, 230L); return false }
             override fun onLongPress(e: android.view.MotionEvent) { h.removeCallbacks(tapRun); taps = 0; fireG(6) }
             override fun onFling(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, vx: Float, vy: Float): Boolean { h.removeCallbacks(tapRun); taps = 0; val dx = e2.x - (e1?.x ?: e2.x); val dy = e2.y - (e1?.y ?: e2.y); if (kotlin.math.abs(dx) < 110 && kotlin.math.abs(dy) < 110) return false; val dir = if (kotlin.math.abs(dy) > kotlin.math.abs(dx)) (if (dy > 0) 0 else 1) else (if (dx < 0) 2 else 3); return fireG(dir) }
         }).apply { setOnDoubleTapListener(null) }
@@ -285,9 +292,24 @@ class MainActivity : AppCompatActivity() {
         if (req == 901 && res == RESULT_OK) data?.data?.let { u -> runCatching { contentResolver.openInputStream(u)?.use { inp -> java.io.File(filesDir, "ulite_wall.jpg").outputStream().use { inp.copyTo(it) } }; applySavedWallpaper() } }
     }
     private fun applySavedWallpaper() {
-        val root = findViewById<View>(R.id.rootMain); val f = java.io.File(filesDir, "ulite_wall.jpg")
+        val root = findViewById<View>(R.id.rootFrame); val f = java.io.File(filesDir, "ulite_wall.jpg")
         if (f.exists()) root.background = android.graphics.drawable.Drawable.createFromPath(f.absolutePath) else root.setBackgroundResource(R.color.amoled_black)
     }
 
     override fun onDestroy() { runCatching { unregisterReceiver(screenOffRx) }; super.onDestroy() }
+
+    private fun toggleAppsDrawer(show: Boolean) {
+        val h = resources.displayMetrics.heightPixels.toFloat()
+        if (show) {
+            if (appsDrawer.visibility == View.VISIBLE) return
+            appsDrawer.translationY = h; appsDrawer.alpha = 0f; appsDrawer.visibility = View.VISIBLE
+            appsDrawer.animate().translationY(0f).alpha(1f).setDuration(240L).start()
+        } else {
+            if (appsDrawer.visibility != View.VISIBLE) return
+            appsDrawer.animate().translationY(h).alpha(0f).setDuration(200L).withEndAction { appsDrawer.visibility = View.GONE; appsDrawer.translationY = 0f }.start()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() { if (appsDrawer.visibility == View.VISIBLE) toggleAppsDrawer(false) else super.onBackPressed() }
 }
