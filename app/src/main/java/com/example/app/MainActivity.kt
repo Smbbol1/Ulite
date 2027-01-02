@@ -42,8 +42,9 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
         grid = findViewById(R.id.gridApps)
         appsDrawer = findViewById(R.id.appsDrawer)
-        findViewById<Button>(R.id.btnCloseDrawer).setOnClickListener { toggleAppsDrawer(false) }
-        findViewById<Button>(R.id.btnAddSlot).setOnClickListener { val pr = getSharedPreferences("ulite_prefs", MODE_PRIVATE); val c = pr.getInt("slot_count", 10); if (c < 20) { pr.edit().putInt("slot_count", c + 1).apply(); renderSlots() } else Toast.makeText(this, "Maximo 20 aplicaciones", Toast.LENGTH_SHORT).show() }
+        findViewById<TextView>(R.id.btnCloseDrawer).setOnClickListener { toggleAppsDrawer(false) }
+        findViewById<TextView>(R.id.btnAddSlot).setOnClickListener { val pr = getSharedPreferences("ulite_prefs", MODE_PRIVATE); pr.edit().putInt("slot_count", pr.getInt("slot_count", 10) + 1).apply(); renderSlots() }
+        findViewById<TextView>(R.id.btnRemoveSlot).setOnClickListener { val pr = getSharedPreferences("ulite_prefs", MODE_PRIVATE); val c = pr.getInt("slot_count", 10); if (c > 1) { pr.edit().remove("slot_${c - 1}").putInt("slot_count", c - 1).apply(); renderSlots() } }
         tvClock = findViewById(R.id.tvClock)
         tvBat = findViewById(R.id.tvBatteryEstimate); tvBat.setOnClickListener { OptimizerDialog.show(this, getAllowedPackages()) { updateHeader() } }
         banner = findViewById(R.id.bannerAudit)
@@ -93,7 +94,7 @@ class MainActivity : AppCompatActivity() {
     private fun renderSlots() {
         grid.removeAllViews()
         val prefs = getSharedPreferences("ulite_prefs", MODE_PRIVATE)
-        val total = prefs.getInt("slot_count", 10).coerceIn(1, 20)
+        val total = prefs.getInt("slot_count", 10).coerceAtLeast(1)
         for (idx in 0 until total) {
             val pkg = prefs.getString("slot_$idx", null)
             val card = LinearLayout(this).apply {
@@ -196,7 +197,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun getAllowedPackages(): Set<String> {
         val prefs = getSharedPreferences("ulite_prefs", MODE_PRIVATE)
-        return (0 until 20).mapNotNull { prefs.getString("slot_$it", null) }.toSet()
+        return (0 until getSharedPreferences("ulite_prefs", MODE_PRIVATE).getInt("slot_count", 10).coerceAtLeast(1)).mapNotNull { prefs.getString("slot_$it", null) }.toSet()
     }
 
     private fun showAudit(msg: String) { banner.visibility = View.VISIBLE; tvAudit.text = msg }
